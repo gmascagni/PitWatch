@@ -1,0 +1,312 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "137b895a4fdeaf56cdcf4b36e8ea3f72",
+    "entities": [
+      {
+        "tableName": "cook_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `cutName` TEXT NOT NULL, `weightLbs` REAL NOT NULL, `startedAtMs` INTEGER NOT NULL, `endedAtMs` INTEGER, `isActive` INTEGER NOT NULL, `isRecipeTemplate` INTEGER NOT NULL, `pitTargetWire` INTEGER NOT NULL, `meat1TargetWire` INTEGER NOT NULL, `meat2TargetWire` INTEGER NOT NULL, `meat3TargetWire` INTEGER NOT NULL, `meat1Name` TEXT NOT NULL, `meat2Name` TEXT NOT NULL, `meat3Name` TEXT NOT NULL, `rubAndPrepNotes` TEXT NOT NULL, `fuelAndWoodSetup` TEXT NOT NULL, `ambientWeather` TEXT NOT NULL, `outcomeNotes` TEXT NOT NULL, `ratingStars` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cutName",
+            "columnName": "cutName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "weightLbs",
+            "columnName": "weightLbs",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAtMs",
+            "columnName": "startedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAtMs",
+            "columnName": "endedAtMs",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "isActive",
+            "columnName": "isActive",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isRecipeTemplate",
+            "columnName": "isRecipeTemplate",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pitTargetWire",
+            "columnName": "pitTargetWire",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "meat1TargetWire",
+            "columnName": "meat1TargetWire",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "meat2TargetWire",
+            "columnName": "meat2TargetWire",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "meat3TargetWire",
+            "columnName": "meat3TargetWire",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "meat1Name",
+            "columnName": "meat1Name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "meat2Name",
+            "columnName": "meat2Name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "meat3Name",
+            "columnName": "meat3Name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rubAndPrepNotes",
+            "columnName": "rubAndPrepNotes",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fuelAndWoodSetup",
+            "columnName": "fuelAndWoodSetup",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ambientWeather",
+            "columnName": "ambientWeather",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "outcomeNotes",
+            "columnName": "outcomeNotes",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ratingStars",
+            "columnName": "ratingStars",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "telemetry_points",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sessionId` INTEGER NOT NULL, `epochSec` INTEGER NOT NULL, `setTempWire` INTEGER NOT NULL, `pitWire` INTEGER NOT NULL, `meat1Wire` INTEGER NOT NULL, `meat2Wire` INTEGER NOT NULL, `meat3Wire` INTEGER NOT NULL, `blowerRaw` INTEGER NOT NULL, `isLidOpen` INTEGER NOT NULL, FOREIGN KEY(`sessionId`) REFERENCES `cook_sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessionId",
+            "columnName": "sessionId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "epochSec",
+            "columnName": "epochSec",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "setTempWire",
+            "columnName": "setTempWire",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pitWire",
+            "columnName": "pitWire",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "meat1Wire",
+            "columnName": "meat1Wire",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "meat2Wire",
+            "columnName": "meat2Wire",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "meat3Wire",
+            "columnName": "meat3Wire",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "blowerRaw",
+            "columnName": "blowerRaw",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isLidOpen",
+            "columnName": "isLidOpen",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_telemetry_points_sessionId_epochSec",
+            "unique": false,
+            "columnNames": [
+              "sessionId",
+              "epochSec"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_telemetry_points_sessionId_epochSec` ON `${TABLE_NAME}` (`sessionId`, `epochSec`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "cook_sessions",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "sessionId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "cook_notes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sessionId` INTEGER NOT NULL, `epochSec` INTEGER NOT NULL, `tag` TEXT NOT NULL, `text` TEXT NOT NULL, FOREIGN KEY(`sessionId`) REFERENCES `cook_sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessionId",
+            "columnName": "sessionId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "epochSec",
+            "columnName": "epochSec",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tag",
+            "columnName": "tag",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "text",
+            "columnName": "text",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_cook_notes_sessionId_epochSec",
+            "unique": false,
+            "columnNames": [
+              "sessionId",
+              "epochSec"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_cook_notes_sessionId_epochSec` ON `${TABLE_NAME}` (`sessionId`, `epochSec`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "cook_sessions",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "sessionId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '137b895a4fdeaf56cdcf4b36e8ea3f72')"
+    ]
+  }
+}

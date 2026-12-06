@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>PitWatch — Direct Android Control for EGG Genius Smokers</title>
+  <meta name="description" content="PitWatch is the fast, local-first Android companion for your EGG Genius smoker controller. Zero cloud accounts, Overnight Guard lock-screen alarms, 18+ hour live graphs, and Daylight Outdoor mode.">
+
+  <meta property="og:title" content="PitWatch — Smoker Control That Stays Awake When You Don't">
+  <meta property="og:description" content="Control your EGG Genius directly over Bluetooth or home Wi-Fi with zero cloud servers, Overnight Guard sleep protection, and live smoke graphs. Another fine app by Digital Trail Labs LLC.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="assets/og-preview.jpg">
+
+  <link rel="icon" href="assets/pitwatch-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/pitwatch-icon.png">
+  <link rel="preload" as="image" href="assets/video-poster.webp" fetchpriority="high">
+  <link rel="stylesheet" href="styles.css?v=3">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand">
+        <img src="assets/pitwatch-icon.svg" alt="" width="34" height="34">
+        <span>PitWatch</span>
+      </a>
+      <nav class="nav-wrap" aria-label="Primary navigation">
+        <ul class="nav-links">
+          <li><a href="#walkthrough">Walkthrough</a></li>
+          <li><a href="#screens">Screens</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#compare">Compare</a></li>
+          <li><a href="#download">Download</a></li>
+        </ul>
+        <button id="theme-toggle" type="button" class="theme-toggle" aria-pressed="false" title="Switch between Night Smoke and Daylight Outdoor themes">
+          <span aria-hidden="true">&#9728;</span>
+          <span id="theme-toggle-label">Daylight Outdoor</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section id="walkthrough" class="hero">
+      <div class="hero-backdrop" aria-hidden="true"></div>
+      <div class="container hero-grid">
+        <div>
+          <span class="eyebrow">Direct EGG Genius Alternative &middot; Android</span>
+          <h1>Smoker control that stays awake when you don't.</h1>
+          <p class="hero-lead">
+            Control your EGG Genius directly over Bluetooth or home Wi-Fi with zero cloud accounts, zero lag, and Overnight Guard protection built for 16-hour backyard cooks.
+          </p>
+          <div class="cta-row">
+            <a href="downloads/PitWatch-v1.0.0.apk" download="PitWatch-v1.0.0.apk" class="btn btn-primary">
+              Download Android APK (1.7 MB)
+            </a>
+            <button type="button" class="btn btn-secondary" data-watch-clip="0">
+              Watch Walkthrough
+            </button>
+          </div>
+          <div class="hero-stats">
+            <div class="stat-item">
+              <strong>0 Cloud Servers</strong>
+              <span>Runs straight on your home network</span>
+            </div>
+            <div class="stat-item">
+              <strong>Overnight Guard</strong>
+              <span>Wakes past deep phone sleep</span>
+            </div>
+            <div class="stat-item">
+              <strong>18+ Hr Graphs</strong>
+              <span>Scrubbable curves &amp; past ghosts</span>
+            </div>
+            <div class="stat-item">
+              <strong>100% Free</strong>
+              <span>No subscriptions or logins</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="video-stage">
+          <div class="video-frame">
+            <video id="walkthrough-video" controls playsinline preload="metadata" poster="assets/video-poster.webp" aria-label="PitWatch 57-second launch film walkthrough">
+              <source src="media/pitwatch-walkthrough.mp4" type="video/mp4">
+              Your browser does not support HTML5 video playback.
+            </video>
+          </div>
+          <div class="chapter-bar" role="group" aria-label="Walkthrough video chapters">
+            <button type="button" class="chapter-pill is-active" aria-pressed="true" data-chapter-start="0">1. Zero Cloud</button>
+            <button type="button" class="chapter-pill" aria-pressed="false" data-chapter-start="16.8">2. Live Pit</button>
+            <button type="button" class="chapter-pill" aria-pressed="false" data-chapter-start="26.3">3. Overnight</button>
+            <button type="button" class="chapter-pill" aria-pressed="false" data-chapter-start="37.3">4. Graphs</button>
+            <button type="button" class="chapter-pill" aria-pressed="false" data-chapter-start="44.8">5. Daylight</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="screens" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Interactive App Tour</span>
+          <h2>Built for midnight checks and midday sun.</h2>
+          <p>Tap any screen to inspect it full-size, or jump straight to that moment in the walkthrough film.</p>
+        </div>
+
+        <div class="screens-grid">
+          <article class="screen-card reveal-card">
+            <div class="phone-shot">
+              <img src="assets/screen-pit-live.webp" alt="PitWatch Live Pit Dashboard holding 225 degrees Fahrenheit with real-time fan speed" loading="lazy" width="885" height="1300">
+            </div>
+            <h3>Live Pit Dashboard</h3>
+            <p>A glowing target halo dial, crisp degree adjustments, live fan percentage, and active Overnight Guard status at a single glance.</p>
+            <div class="card-actions">
+              <button type="button" class="btn-card"
+                data-inspect-src="assets/screen-pit-live.webp"
+                data-inspect-title="Live Pit Dashboard"
+                data-inspect-caption="Check your holding temperature, fine-tune target degrees, and monitor real-time blower speed from one uncluttered cockpit.">
+                Inspect Screen
+              </button>
+              <button type="button" class="btn-card btn-card-clip" data-watch-clip="16.8">Watch Clip &rarr;</button>
+            </div>
+          </article>
+
+          <article class="screen-card reveal-card">
+            <div class="phone-shot">
+              <img src="assets/screen-alarms.webp" alt="PitWatch Overnight Guard protection and temperature alert setup" loading="lazy" width="885" height="1300">
+            </div>
+            <h3>Overnight Guard Setup</h3>
+            <p>Keeps background watch active through deep phone sleep and can ring loudly even when your ringer is silenced.</p>
+            <div class="card-actions">
+              <button type="button" class="btn-card"
+                data-inspect-src="assets/screen-alarms.webp"
+                data-inspect-title="Overnight Guard Protection"
+                data-inspect-caption="Configure pit floor/ceiling bands, custom alarm tones, and Ring Even on Silent before heading to bed.">
+                Inspect Screen
+              </button>
+              <button type="button" class="btn-card btn-card-clip" data-watch-clip="26.3">Watch Clip &rarr;</button>
+            </div>
+          </article>
+
+          <article class="screen-card reveal-card">
+            <div class="phone-shot">
+              <img src="assets/screen-alarm-lock.webp" alt="PitWatch full-screen critical Slide-to-Silence alarm alert" loading="lazy" width="885" height="1300">
+            </div>
+            <h3>Slide-to-Silence Lock Alert</h3>
+            <p>Breaks through a locked screen with live pit and meat readings plus an accidental-dismiss-proof swipe handle.</p>
+            <div class="card-actions">
+              <button type="button" class="btn-card"
+                data-inspect-src="assets/screen-alarm-lock.webp"
+                data-inspect-title="Full-Screen Slide-to-Silence Alarm"
+                data-inspect-caption="Built so you never accidentally swipe away an urgent 3 AM low-fire or spike alert while half-asleep.">
+                Inspect Screen
+              </button>
+              <button type="button" class="btn-card btn-card-clip" data-watch-clip="30.8">Watch Clip &rarr;</button>
+            </div>
+          </article>
+
+          <article class="screen-card reveal-card">
+            <div class="phone-shot">
+              <img src="assets/screen-graph.webp" alt="PitWatch interactive temperature graph with scrubbable readout" loading="lazy" width="885" height="1300">
+            </div>
+            <h3>18+ Hour Live Graphs</h3>
+            <p>Zoom smoothly into 25%, 50%, or full-cook timelines with scrubbable timestamps and instant spreadsheet export.</p>
+            <div class="card-actions">
+              <button type="button" class="btn-card"
+                data-inspect-src="assets/screen-graph.webp"
+                data-inspect-title="Interactive Cook Curves &amp; Export"
+                data-inspect-caption="Review every minute of pit, target, and probe curves, mark wrap/spritz notes, and overlay past Ghost Cooks.">
+                Inspect Screen
+              </button>
+              <button type="button" class="btn-card btn-card-clip" data-watch-clip="37.3">Watch Clip &rarr;</button>
+            </div>
+          </article>
+
+          <article class="screen-card reveal-card">
+            <div class="phone-shot">
+              <img src="assets/screen-guides.webp" alt="PitWatch Whole Packer Brisket guide and wood pairings" loading="lazy" width="885" height="1300">
+            </div>
+            <h3>Weight-Scaled Cook Guides</h3>
+            <p>Dial in your brisket or pork butt weight for exact target pit temp, pull temp, wood pairings, and carryover rest times.</p>
+            <div class="card-actions">
+              <button type="button" class="btn-card"
+                data-inspect-src="assets/screen-guides.webp"
+                data-inspect-title="Built-In Smoker Guides &amp; Saved Cooks"
+                data-inspect-caption="Apply proven low-and-slow temperatures in one tap, or replay saved cooks as Ghost Overlays on your graph.">
+                Inspect Screen
+              </button>
+              <button type="button" class="btn-card btn-card-clip" data-watch-clip="41.1">Watch Clip &rarr;</button>
+            </div>
+          </article>
+
+          <article class="screen-card reveal-card">
+            <div class="phone-shot">
+              <img src="assets/screen-daylight.webp" alt="PitWatch Daylight Outdoor high-contrast theme" loading="lazy" width="885" height="1300">
+            </div>
+            <h3>Daylight Outdoor Mode</h3>
+            <p>Invert cleanly to bright, high-contrast surfaces with one tap so every number stays razor-sharp in direct afternoon sun.</p>
+            <div class="card-actions">
+              <button type="button" class="btn-card"
+                data-inspect-src="assets/screen-daylight.webp"
+                data-inspect-title="Daylight Outdoor High-Contrast Theme"
+                data-inspect-caption="Switch effortlessly between Night Smoke dark mode by the pit and crisp Daylight Outdoor mode in bright patio sunlight.">
+                Inspect Screen
+              </button>
+              <button type="button" class="btn-card btn-card-clip" data-watch-clip="44.8">Watch Clip &rarr;</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Why Pitmasters Switch</span>
+          <h2>Designed around real 14-hour backyard smokes.</h2>
+          <p>Every screen and safeguard fixes the exact friction points of stock cloud-bound smoker apps.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-card reveal-card">
+            <div class="feature-badge" aria-hidden="true">01</div>
+            <h3>Overnight Guard</h3>
+            <p>Battery-aware sleep watchdogs detect missed controller updates, warn before your fire stalls, and ring over silent mode if temps drift.</p>
+          </article>
+
+          <article class="feature-card reveal-card">
+            <div class="feature-badge" aria-hidden="true">02</div>
+            <h3>Direct Bluetooth &amp; Home Wi-Fi</h3>
+            <p>Talks straight to your controller inside your own home network with instant failover and automatic reconnection — never waits on a remote server.</p>
+          </article>
+
+          <article class="feature-card reveal-card">
+            <div class="feature-badge" aria-hidden="true">03</div>
+            <h3>Ghost Cook Graph Overlays</h3>
+            <p>Save your best cooks permanently on-device and overlay past curves right behind today's live fire to spot stalls hours sooner.</p>
+          </article>
+
+          <article class="feature-card reveal-card">
+            <div class="feature-badge" aria-hidden="true">04</div>
+            <h3>3-Stage Cook Programs</h3>
+            <p>Set automated smoke, ramp, and keep-warm steps so your pit lowers itself automatically once meat hits pull target.</p>
+          </article>
+
+          <article class="feature-card reveal-card">
+            <div class="feature-badge" aria-hidden="true">05</div>
+            <h3>Probe Renaming &amp; Rest Timers</h3>
+            <p>Label probes by cut, follow live ETA pull times across the stall, and launch a dedicated Carryover &amp; Rest timer right after slicing prep.</p>
+          </article>
+
+          <article class="feature-card reveal-card">
+            <div class="feature-badge" aria-hidden="true">06</div>
+            <h3>Practice Before You Light</h3>
+            <p>Built-in Demo Mode lets you test alarms, guides, and graphing with a realistic simulated fire before tossing a single chunk of oak on the coals.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="compare" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Side-by-Side Comparison</span>
+          <h2 id="compare-heading">PitWatch vs. Stock EGG Genius App</h2>
+          <p>Same controller hardware on your kamado — radically more reliable experience in your hand.</p>
+        </div>
+
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="compare-heading">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th scope="col">Capability</th>
+                <th scope="col" class="col-pitwatch">PitWatch for Android</th>
+                <th scope="col">Stock EGG Genius App</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Cloud Account &amp; Server Dependency</th>
+                <td class="col-pitwatch" data-label="PitWatch"><span class="tag-win">100% Local</span> &mdash; direct Bluetooth &amp; home Wi-Fi, no account required</td>
+                <td data-label="Stock App"><span class="tag-warn">Cloud-bound</span> &mdash; outages or server drops freeze updates</td>
+              </tr>
+              <tr>
+                <th scope="row">Overnight Sleep Safety &amp; Wake Alerts</th>
+                <td class="col-pitwatch" data-label="PitWatch"><span class="tag-win">Overnight Guard</span> + Watchdog + Slide-to-Silence Lock Screen</td>
+                <td data-label="Stock App">Standard push notification easily muted or delayed</td>
+              </tr>
+              <tr>
+                <th scope="row">Early Approach Warnings</th>
+                <td class="col-pitwatch" data-label="PitWatch">Pre-alert chime 5&deg;F / 10&deg;F / 15&deg;F before meat target</td>
+                <td data-label="Stock App">Target alert only after temp is already reached</td>
+              </tr>
+              <tr>
+                <th scope="row">Multi-Stage Automated Steps</th>
+                <td class="col-pitwatch" data-label="PitWatch">3-Stage Cook Programs (Smoke &rarr; Ramp &rarr; Keep Warm)</td>
+                <td data-label="Stock App">Basic pit-drop rule on probe hit</td>
+              </tr>
+              <tr>
+                <th scope="row">Long-Cook Graphing &amp; Comparison</th>
+                <td class="col-pitwatch" data-label="PitWatch">18+ hr adaptive charts, time-stamped notes &amp; Ghost Overlays</td>
+                <td data-label="Stock App">Basic single-cook temperature chart</td>
+              </tr>
+              <tr>
+                <th scope="row">Sunlight &amp; Dark Modes</th>
+                <td class="col-pitwatch" data-label="PitWatch">Night Smoke + 1-tap high-contrast Daylight Outdoor mode</td>
+                <td data-label="Stock App">Single fixed interface theme</td>
+              </tr>
+              <tr>
+                <th scope="row">Built-In Smoker Guides &amp; Rest Timer</th>
+                <td class="col-pitwatch" data-label="PitWatch">Weight-scaled brisket/pork presets + integrated Rest Timer</td>
+                <td data-label="Stock App">Not built in</td>
+              </tr>
+              <tr>
+                <th scope="row">Fan Modulation Visibility</th>
+                <td class="col-pitwatch" data-label="PitWatch">Live blower speed bar &amp; custom probe names reflected live</td>
+                <td data-label="Stock App">Minimal live fan percentage indicator</td>
+              </tr>
+              <tr>
+                <th scope="row">Demo / Practice Mode</th>
+                <td class="col-pitwatch" data-label="PitWatch">Built-in realistic fire simulator for testing alerts anytime</td>
+                <td data-label="Stock App">Requires live controller powered on</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Direct Android Download</span>
+          <h2>Install PitWatch in under a minute.</h2>
+          <p>Signed, lightweight, and completely self-contained. Runs on Android 8.0 and newer phones, tablets, and foldables.</p>
+        </div>
+
+        <div class="download-panel">
+          <div>
+            <h3>PitWatch v1.0.0 for Android</h3>
+            <div class="apk-meta">
+              <span class="meta-chip">Version 1.0.0</span>
+              <span class="meta-chip">1.7 MB Signed APK</span>
+              <span class="meta-chip">Android 8.0+</span>
+              <span class="meta-chip">Zero Ads &middot; Free</span>
+            </div>
+            <p>Download directly from this page right on your Android phone and open the downloaded file to install.</p>
+            <div class="cta-row">
+              <a href="downloads/PitWatch-v1.0.0.apk" download="PitWatch-v1.0.0.apk" class="btn btn-primary">
+                Download PitWatch-v1.0.0.apk
+              </a>
+            </div>
+
+            <details class="checksum-box">
+              <summary>Verify Signed APK Checksum (SHA-256)</summary>
+              <div class="hash-row">
+                <code id="apk-sha256">21CBB5FB050C21F90F78047DD6FAC38D55F02318A288989963CAAF0BE1761518</code>
+                <button id="copy-sha256" type="button" class="btn-copy">Copy SHA-256</button>
+              </div>
+            </details>
+          </div>
+
+          <div>
+            <h3>3-Step Sideload Guide</h3>
+            <ol class="steps-list">
+              <li><strong>Tap Download</strong> on your Android phone to save <code>PitWatch-v1.0.0.apk</code>.</li>
+              <li><strong>Open the downloaded file</strong> from your browser's Downloads bar or Files app and confirm <em>Install unknown apps</em> if prompted.</li>
+              <li><strong>Launch PitWatch</strong>, open the <em>Smoker</em> tab, and tap <em>Search</em> (or toggle <em>Try Without a Grill</em> to explore immediately).</li>
+            </ol>
+
+            <div class="samsung-tip">
+              <strong>Samsung Galaxy owners:</strong> If Android says installation is blocked by Auto Blocker, open <em>Settings &rarr; Security and privacy &rarr; Auto Blocker</em>, switch it off temporarily while installing, then turn it back on right after PitWatch finishes installing.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <span class="footer-sig">Another fine app by Digital Trail Labs LLC</span>
+        <span class="footer-disclaimer">
+          PitWatch is an independent Android companion app compatible with EGG Genius smoker controllers. Not affiliated with or endorsed by Big Green Egg.
+        </span>
+      </div>
+      <div class="footer-links">
+        <a href="#walkthrough">Walkthrough</a>
+        <a href="#download">Download APK</a>
+        <a href="https://github.com/gmascagni/PitWatch" target="_blank" rel="noopener noreferrer">Source &amp; Releases</a>
+      </div>
+    </div>
+  </footer>
+
+  <dialog id="screen-lightbox" class="lightbox-dialog" closedby="any" aria-labelledby="lightbox-title">
+    <div class="lightbox-head">
+      <h3 id="lightbox-title">Screen Preview</h3>
+      <button id="lightbox-close" type="button" class="btn-close" aria-label="Close preview">&times;</button>
+    </div>
+    <div class="lightbox-media">
+      <img id="lightbox-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" fetchpriority="low" alt="">
+    </div>
+    <p id="lightbox-caption" class="lightbox-caption"></p>
+  </dialog>
+
+  <script src="app.js?v=3" defer></script>
+</body>
+</html>

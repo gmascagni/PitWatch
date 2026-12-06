@@ -1,0 +1,13 @@
+<resources>
+    <style name="Theme.PitWatch" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#0E1014</item>
+        <item name="android:navigationBarColor">#0E1014</item>
+        <item name="android:windowBackground">#0E1014</item>
+    </style>
+
+    <style name="Theme.PitWatch.Alarm" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#3D0C0C</item>
+        <item name="android:navigationBarColor">#1A0606</item>
+        <item name="android:windowBackground">#1A0606</item>
+    </style>
+</resources>
