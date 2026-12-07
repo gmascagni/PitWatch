@@ -1,6 +1,6 @@
 # PitWatch for Android
 
-**Direct, local-first Android control for Big Green Egg owners with EGG Genius — zero cloud accounts, zero lag, and Overnight Guard protection for 14+ hour backyard smokes.**
+**Direct, local-first Android control for Big Green Egg owners with EGG Genius — zero cloud accounts, zero lag, and Overnight Guard protection for low-and-slow backyard BBQ.**
 
 - **Launch Website:** [https://gmascagni.github.io/PitWatch/](https://gmascagni.github.io/PitWatch/)
 - **Direct Signed APK (`v1.1.0`, 1.7 MB):** [`docs/downloads/PitWatch-v1.1.0.apk`](docs/downloads/PitWatch-v1.1.0.apk)
