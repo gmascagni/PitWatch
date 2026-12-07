@@ -51,24 +51,38 @@ class WatchdogReceiver : BroadcastReceiver() {
         runCatching {
             ContextCompat.startForegroundService(context, svcIntent)
         }.onFailure {
-            // If Android 12+ blocks background FGS start (e.g., exact alarm permission denied),
-            // still evaluate alarms and post critical notification directly.
+            // If Android 12+ blocks background FGS start, still evaluate actual cook state,
+            // play audible alert directly, fire full-screen wakeup, and keep the watchdog chain alive.
             runCatching {
                 val app = context.applicationContext as? PitWatchApplication ?: return@runCatching
                 val settings = runCatching {
                     runBlocking { app.preferencesStore.alarmSettings.first() }
                 }.getOrDefault(AlarmSettings())
+                val rampCfg = runCatching {
+                    runBlocking { app.preferencesStore.rampConfig.first() }
+                }.getOrDefault(com.pitwatch.app.data.RampModeConfig())
+                val hasActiveCook = runBlocking { app.cookRepository.activeSession.first() != null }
                 val snap = app.transportManager.snapshot.value
-                app.alarmEngine.evaluateFiltered(snap, settings, snap.scale, hasActiveCook = true)
+                app.alarmEngine.evaluateFiltered(
+                    snap,
+                    settings,
+                    snap.scale,
+                    hasActiveCook = hasActiveCook,
+                    isRamping = rampCfg.enabled,
+                    effectivePitTargetWire = snap.setTempWire
+                )
                 val critical = app.alarmEngine.activeAlarms.value.firstOrNull {
                     it.severity == AlarmSeverity.CRITICAL
                 }
                 if (critical != null) {
+                    app.alarmAudioPlayer.start(settings.alarmSoundUri, settings.overrideSilentMode)
                     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                    val launchPi = PendingIntent.getActivity(
+                    val alarmPi = PendingIntent.getActivity(
                         context,
                         105,
-                        Intent(context, MainActivity::class.java),
+                        Intent(context, AlarmAlertActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        },
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
                     val notif = NotificationCompat.Builder(context, PitWatchApplication.CHANNEL_CRITICAL_ALARM)
@@ -77,10 +91,15 @@ class WatchdogReceiver : BroadcastReceiver() {
                         .setContentText(critical.message)
                         .setPriority(NotificationCompat.PRIORITY_MAX)
                         .setCategory(NotificationCompat.CATEGORY_ALARM)
-                        .setContentIntent(launchPi)
-                        .setAutoCancel(true)
+                        .setFullScreenIntent(alarmPi, true)
+                        .setContentIntent(alarmPi)
+                        .setAutoCancel(false)
+                        .setOngoing(true)
                         .build()
                     nm.notify(CookMonitorService.NOTIFICATION_ID_ALARM, notif)
+                }
+                if (hasActiveCook || snap.connectionStage == com.pitwatch.app.transport.ConnectionStage.CONNECTED) {
+                    CookMonitorService.scheduleNextWatchdog(context)
                 }
             }
             WatchdogHandoffLock.release()

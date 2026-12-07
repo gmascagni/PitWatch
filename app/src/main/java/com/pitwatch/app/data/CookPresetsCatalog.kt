@@ -5,6 +5,7 @@ import kotlin.math.roundToInt
 data class CookPreset(
     val id: String,
     val name: String,
+    val shortName: String,
     val category: String,
     val defaultWeightLbs: Float,
     val minWeightLbs: Float,
@@ -29,7 +30,21 @@ data class CookPreset(
         val total = estimatedCookMinutes(weightLbs)
         val hours = total / 60
         val mins = total % 60
-        return if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
+        return when {
+            hours > 0 && mins == 0 -> "~$hours hr${if (hours == 1) "" else "s"}"
+            hours > 0 -> "~${hours}h ${mins}m"
+            else -> "${mins}m"
+        }
+    }
+
+    fun formatRestDuration(): String {
+        val hours = restMinutes / 60
+        val mins = restMinutes % 60
+        return when {
+            hours > 0 && mins == 0 -> "$hours hr${if (hours == 1) "" else "s"}"
+            hours > 0 -> "${hours}h ${mins}m"
+            else -> "$mins min"
+        }
     }
 }
 
@@ -38,6 +53,7 @@ object CookPresetsCatalog {
         CookPreset(
             id = "brisket",
             name = "Whole Packer Brisket",
+            shortName = "Brisket",
             category = "Beef",
             defaultWeightLbs = 12.0f,
             minWeightLbs = 6.0f,
@@ -58,6 +74,7 @@ object CookPresetsCatalog {
         CookPreset(
             id = "pork_butt",
             name = "Pork Butt (Pulled Pork)",
+            shortName = "Pork Butt",
             category = "Pork",
             defaultWeightLbs = 8.5f,
             minWeightLbs = 4.0f,
@@ -78,6 +95,7 @@ object CookPresetsCatalog {
         CookPreset(
             id = "st_louis_ribs",
             name = "St. Louis Spare Ribs",
+            shortName = "St. Louis",
             category = "Pork",
             defaultWeightLbs = 3.5f,
             minWeightLbs = 2.0f,
@@ -98,6 +116,7 @@ object CookPresetsCatalog {
         CookPreset(
             id = "baby_back_ribs",
             name = "Baby Back Ribs",
+            shortName = "Baby Backs",
             category = "Pork",
             defaultWeightLbs = 2.5f,
             minWeightLbs = 1.5f,
@@ -118,6 +137,7 @@ object CookPresetsCatalog {
         CookPreset(
             id = "spatchcock_chicken",
             name = "Spatchcock Whole Chicken",
+            shortName = "Chicken",
             category = "Poultry",
             defaultWeightLbs = 4.5f,
             minWeightLbs = 3.0f,
@@ -138,6 +158,7 @@ object CookPresetsCatalog {
         CookPreset(
             id = "prime_rib",
             name = "Bone-In Prime Rib Roast",
+            shortName = "Prime Rib",
             category = "Beef",
             defaultWeightLbs = 7.0f,
             minWeightLbs = 4.0f,
@@ -152,12 +173,13 @@ object CookPresetsCatalog {
             restMinutes = 30,
             woodPairings = listOf("Oak", "Pecan", "Cherry"),
             wrapAdvice = "Pull at 125–128°F for edge-to-edge medium rare; rest loosely tented 25–30 min, then optional 500°F crust sear.",
-            fuelSetup = "Clean lump + 2 mild oak/pecan chunks, indirect platesetter",
+            fuelSetup = "Clean lump + 2 mild oak/pecan chunks, convEGGtor (indirect)",
             recommendRampMode = true
         ),
         CookPreset(
             id = "tri_tip",
             name = "Tri-Tip (Reverse Sear)",
+            shortName = "Tri-Tip",
             category = "Beef",
             defaultWeightLbs = 2.5f,
             minWeightLbs = 1.5f,
@@ -178,6 +200,7 @@ object CookPresetsCatalog {
         CookPreset(
             id = "turkey_breast",
             name = "Texas-Style Turkey Breast",
+            shortName = "Turkey Breast",
             category = "Poultry",
             defaultWeightLbs = 5.0f,
             minWeightLbs = 2.5f,
@@ -192,7 +215,91 @@ object CookPresetsCatalog {
             restMinutes = 20,
             woodPairings = listOf("Cherry", "Apple", "Post Oak"),
             wrapAdvice = "Wrap in foil with unsalted butter at 140°F; pull at 158–160°F so carry-over keeps breast ultra juicy.",
-            fuelSetup = "Medium lump load + 2 cherry chunks",
+            fuelSetup = "Medium lump load + convEGGtor indirect + 2 cherry chunks",
+            recommendRampMode = false
+        ),
+        CookPreset(
+            id = "pork_belly",
+            name = "Smoked Pork Belly Burnt Ends",
+            shortName = "Pork Belly",
+            category = "Pork",
+            defaultWeightLbs = 5.0f,
+            minWeightLbs = 2.5f,
+            maxWeightLbs = 10.0f,
+            minutesPerLb = 35,
+            baseOverheadMinutes = 120,
+            pitTempF = 250,
+            pitLowAlarmF = 230,
+            pitHighAlarmF = 275,
+            pullTempF = 202,
+            keepWarmF = 155,
+            restMinutes = 20,
+            woodPairings = listOf("Apple", "Cherry", "Hickory"),
+            wrapAdvice = "Smoke whole slab or 1.5-inch cubes until deep mahogany (~165°F), then transfer to a foil pan with butter, brown sugar & BBQ glaze until probe-tender at 200–203°F.",
+            fuelSetup = "Medium lump load + convEGGtor indirect + 2–3 apple or cherry chunks",
+            recommendRampMode = false
+        ),
+        CookPreset(
+            id = "spatchcock_turkey",
+            name = "Spatchcock Whole Turkey",
+            shortName = "Turkey",
+            category = "Poultry",
+            defaultWeightLbs = 13.0f,
+            minWeightLbs = 8.0f,
+            maxWeightLbs = 20.0f,
+            minutesPerLb = 13,
+            baseOverheadMinutes = 20,
+            pitTempF = 325,
+            pitLowAlarmF = 300,
+            pitHighAlarmF = 355,
+            pullTempF = 161,
+            keepWarmF = 145,
+            restMinutes = 30,
+            woodPairings = listOf("Apple", "Cherry", "Pecan"),
+            wrapAdvice = "Remove backbone and press flat for even heat. Probe deepest breast center; pull at 161°F (carries over to 165°F) while legs finish ~175°F with crisp golden skin.",
+            fuelSetup = "Full clean lump load at 325°F + convEGGtor indirect + 1–2 mild fruitwood chunks",
+            recommendRampMode = false
+        ),
+        CookPreset(
+            id = "chuck_roast",
+            name = "Smoked Chuck Roast (Pulled Beef)",
+            shortName = "Chuck Roast",
+            category = "Beef",
+            defaultWeightLbs = 3.5f,
+            minWeightLbs = 2.0f,
+            maxWeightLbs = 6.0f,
+            minutesPerLb = 90,
+            baseOverheadMinutes = 60,
+            pitTempF = 240,
+            pitLowAlarmF = 220,
+            pitHighAlarmF = 265,
+            pullTempF = 205,
+            keepWarmF = 155,
+            restMinutes = 45,
+            woodPairings = listOf("Post Oak", "Hickory", "Cherry"),
+            wrapAdvice = "Smoke unwrapped until dark bark sets around 165°F, then braise covered in foil with beef broth until fork-tender for pulling at 204–206°F (or slice at 195°F).",
+            fuelSetup = "Medium-full lump load + convEGGtor with drip pan + 2–3 oak or hickory chunks",
+            recommendRampMode = true
+        ),
+        CookPreset(
+            id = "reverse_sear_ribeye",
+            name = "Reverse-Sear Cowboy Ribeye",
+            shortName = "Ribeye",
+            category = "Beef",
+            defaultWeightLbs = 2.2f,
+            minWeightLbs = 1.0f,
+            maxWeightLbs = 4.5f,
+            minutesPerLb = 18,
+            baseOverheadMinutes = 20,
+            pitTempF = 225,
+            pitLowAlarmF = 205,
+            pitHighAlarmF = 245,
+            pullTempF = 115,
+            keepWarmF = 125,
+            restMinutes = 10,
+            woodPairings = listOf("Oak", "Hickory", "Cherry"),
+            wrapAdvice = "Smoke gently over indirect heat until internal center hits 112–115°F for medium-rare. Lift convEGGtor out, open vents for a 550°F direct sear 60–90 sec/side to 130°F.",
+            fuelSetup = "Lump charcoal with convEGGtor for indirect smoke, then direct cast-iron sear",
             recommendRampMode = false
         )
     )

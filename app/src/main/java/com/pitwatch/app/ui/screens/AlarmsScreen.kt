@@ -1,10 +1,13 @@
 package com.pitwatch.app.ui.screens
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,11 +45,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -76,6 +79,8 @@ import com.pitwatch.app.protocol.TemperatureUnits
 import com.pitwatch.app.protocol.TransportKind
 import com.pitwatch.app.ui.PitWatchUiState
 import com.pitwatch.app.ui.PitWatchViewModel
+import com.pitwatch.app.ui.components.PitRangeSlider
+import com.pitwatch.app.ui.components.PitSlider
 import com.pitwatch.app.ui.theme.PitCard
 import com.pitwatch.app.ui.theme.PitColors
 import kotlin.math.roundToInt
@@ -85,6 +90,7 @@ import kotlin.math.roundToInt
 fun AlarmsScreen(
     state: PitWatchUiState,
     viewModel: PitWatchViewModel,
+    onRequestNotifications: () -> Unit,
     onRequestBatteryUnrestricted: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     onOpenFullScreenIntentSettings: () -> Unit,
@@ -97,6 +103,18 @@ fun AlarmsScreen(
     val am = remember(context) { context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager }
     val nm = remember(context) { context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager }
 
+    fun checkNotificationsAllowed(): Boolean {
+        val osEnabled = nm?.areNotificationsEnabled() ?: true
+        val permGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        return osEnabled && permGranted
+    }
+
+    var canPostNotifications by remember { mutableStateOf(checkNotificationsAllowed()) }
     var isBatteryExempt by remember {
         mutableStateOf(pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false)
     }
@@ -118,6 +136,7 @@ fun AlarmsScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                canPostNotifications = checkNotificationsAllowed()
                 isBatteryExempt = pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
                 canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     am?.canScheduleExactAlarms() ?: false
@@ -179,7 +198,7 @@ fun AlarmsScreen(
                                 Text(
                                     text = when {
                                         state.isDozeProtectionActive && isBatteryExempt -> "Overnight Guard Active"
-                                        state.isDozeProtectionActive -> "Active (Needs Battery Exemption)"
+                                        state.isDozeProtectionActive -> "Active (Allow Background Power)"
                                         else -> "Overnight Guard Ready"
                                     },
                                     fontWeight = FontWeight.SemiBold,
@@ -187,9 +206,9 @@ fun AlarmsScreen(
                                 )
                                 Text(
                                     text = if (state.isDozeProtectionActive) {
-                                        "Keeping alerts awake while connected. Turns off on disconnect."
+                                        "Keeping alerts awake while connected. Turns off when finished."
                                     } else {
-                                        "Turns on automatically when your smoker connects or a cook starts."
+                                        "Turns on automatically when your EGG Genius connects or a cook starts."
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = PitColors.TextSecondary
@@ -197,6 +216,22 @@ fun AlarmsScreen(
                             }
                             if (!isBatteryExempt) {
                                 FilledTonalButton(onClick = onRequestBatteryUnrestricted) { Text("Allow") }
+                            }
+                        }
+
+                        if (!canPostNotifications) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Allow alarm notifications",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = PitColors.Amber,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FilledTonalButton(onClick = onRequestNotifications) { Text("Allow") }
                             }
                         }
 
@@ -260,16 +295,56 @@ fun AlarmsScreen(
                         }
 
                         val hasActiveAlarm = state.activeAlarms.isNotEmpty()
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(onClick = onPickRingtone, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = cfg.alarmSoundTitle,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Surface(
+                                onClick = onPickRingtone,
+                                shape = RoundedCornerShape(12.dp),
+                                color = PitColors.SurfaceElevated,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.MusicNote,
+                                        contentDescription = null,
+                                        tint = PitColors.Ember,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Alarm Sound",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = PitColors.TextSecondary
+                                        )
+                                        Text(
+                                            text = cfg.alarmSoundTitle,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = PitColors.TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = "Change",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = PitColors.Ember,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Icon(
+                                        Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = PitColors.TextSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
+
                             if (hasActiveAlarm) {
                                 Button(
                                     onClick = { viewModel.acknowledgeAllAlarms() },
@@ -277,20 +352,20 @@ fun AlarmsScreen(
                                         containerColor = PitColors.CriticalRedFill,
                                         contentColor = Color.White
                                     ),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Stop Alarm")
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Stop Alarm", fontWeight = FontWeight.Bold)
                                 }
                             } else {
                                 FilledTonalButton(
                                     onClick = { viewModel.triggerTestAlarm() },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Test Alarm")
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Test Alarm Sound")
                                 }
                             }
                         }
@@ -342,7 +417,7 @@ fun AlarmsScreen(
 
                         AnimatedVisibility(visible = cfg.pitAlarmEnabled) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                RangeSlider(
+                                PitRangeSlider(
                                     value = pitRange,
                                     onValueChange = { next ->
                                         val start = next.start.coerceAtMost(next.endInclusive - minGap)
@@ -354,7 +429,8 @@ fun AlarmsScreen(
                                         val highW = TemperatureUnits.displayToWire(pitRange.endInclusive.roundToInt(), scale)
                                         viewModel.updateAlarmSettings { it.copy(pitLowWire = lowW, pitHighWire = highW) }
                                     },
-                                    valueRange = pitMin..pitMax
+                                    valueRange = pitMin..pitMax,
+                                    accentColor = PitColors.Ember
                                 )
 
                                 Row(
@@ -407,7 +483,7 @@ fun AlarmsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Disconnect Alert", style = MaterialTheme.typography.titleMedium, color = PitColors.TextPrimary)
-                                Text("Alert if smoker loses signal for ${cfg.watchdogTimeoutSec}s", style = MaterialTheme.typography.labelMedium, color = PitColors.TextSecondary)
+                                Text("Alert if EGG Genius loses signal for ${cfg.watchdogTimeoutSec}s", style = MaterialTheme.typography.labelMedium, color = PitColors.TextSecondary)
                             }
                             Switch(checked = cfg.watchdogEnabled, onCheckedChange = null)
                         }
@@ -468,14 +544,15 @@ fun AlarmsScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = PitColors.TextSecondary
                             )
-                            Slider(
+                            PitSlider(
                                 value = draftHold,
                                 onValueChange = { draftHold = it },
                                 onValueChangeFinished = {
                                     val holdW = TemperatureUnits.displayToWire(draftHold.roundToInt(), scale)
                                     viewModel.updateRampConfig { it.copy(holdPitWire = holdW) }
                                 },
-                                valueRange = holdMin..holdMax
+                                valueRange = holdMin..holdMax,
+                                accentColor = PitColors.Amber
                             )
                         }
 
@@ -571,9 +648,23 @@ fun AlarmsScreen(
                                         color = PitColors.TextSecondary
                                     )
 
+                                    val probeAccent = when (p.probeIndex) {
+                                        1 -> PitColors.Probe1
+                                        2 -> PitColors.Probe2
+                                        else -> PitColors.Probe3
+                                    }
+                                    val warmMin = if (scale == TempScale.FAHRENHEIT) 130f else 55f
+                                    val warmMax = if (scale == TempScale.FAHRENHEIT) 180f else 82f
+                                    val warmSavedD = TemperatureUnits.wireToDisplayRounded(p.warmHoldWire, scale)
+                                        .toFloat()
+                                        .coerceIn(warmMin, warmMax)
+                                    var draftWarm by remember(p.probeIndex, p.warmHoldWire, scale) {
+                                        mutableFloatStateOf(warmSavedD)
+                                    }
+
                                     AnimatedVisibility(visible = p.enabled) {
                                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Slider(
+                                            PitSlider(
                                                 value = draftTarget,
                                                 onValueChange = { draftTarget = it },
                                                 onValueChangeFinished = {
@@ -584,7 +675,8 @@ fun AlarmsScreen(
                                                         })
                                                     }
                                                 },
-                                                valueRange = meatMin..meatMax
+                                                valueRange = meatMin..meatMax,
+                                                accentColor = probeAccent
                                             )
                                             val earlyOptions = if (scale == TempScale.FAHRENHEIT) listOf(0, 3, 5, 10, 15) else listOf(0, 2, 3, 6, 8)
                                             Text("Early Heads-Up Warning", style = MaterialTheme.typography.labelSmall, color = PitColors.TextSecondary)
@@ -622,6 +714,29 @@ fun AlarmsScreen(
                                                     )
                                                 }
                                             }
+                                            AnimatedVisibility(visible = p.action == MeatAlarmAction.KEEP_WARM) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(
+                                                        text = "Hold Pit at ${draftWarm.roundToInt()}${scale.symbol} when done",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = PitColors.Amber
+                                                    )
+                                                    PitSlider(
+                                                        value = draftWarm,
+                                                        onValueChange = { draftWarm = it },
+                                                        onValueChangeFinished = {
+                                                            val warmW = TemperatureUnits.displayToWire(draftWarm.roundToInt(), scale)
+                                                            viewModel.updateAlarmSettings { cur ->
+                                                                cur.copy(probes = cur.probes.map {
+                                                                    if (it.probeIndex == p.probeIndex) it.copy(warmHoldWire = warmW) else it
+                                                                })
+                                                            }
+                                                        },
+                                                        valueRange = warmMin..warmMax,
+                                                        accentColor = PitColors.Amber
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -636,7 +751,7 @@ fun AlarmsScreen(
                 item {
                     PitCard(
                         radius = 18.dp,
-                        containerColor = Color(0xFF211C12),
+                        containerColor = PitColors.AmberHighlightBg,
                         borderColor = PitColors.Amber.copy(alpha = 0.4f),
                         modifier = Modifier.fillMaxWidth()
                     ) {

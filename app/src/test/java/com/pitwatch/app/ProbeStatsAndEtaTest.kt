@@ -61,4 +61,35 @@ class ProbeStatsAndEtaTest {
         assertNotNull(eta)
         assertTrue("Expected positive finite ETA, got $eta", eta!! in 10..60)
     }
+
+    @Test
+    fun `5-second sample spacing over 10 minutes computes ETA without 60-point truncation`() {
+        val settings = AlarmSettings(
+            probes = listOf(
+                ProbeAlarmConfig(1, "Probe 1", enabled = true, targetWire = TemperatureUnits.fahrenheitToWire(203)),
+                ProbeAlarmConfig(2, "Probe 2", enabled = false),
+                ProbeAlarmConfig(3, "Probe 3", enabled = false)
+            )
+        )
+        // 121 points at 5-second cadence = 10 minutes total, climbing 150F -> 165F (~90F/hr)
+        val startWire = TemperatureUnits.fahrenheitToWire(150)
+        val pts5s = (0..120).map { i ->
+            TelemetryPointEntity(
+                id = i.toLong(),
+                sessionId = 1L,
+                epochSec = 1_700_000_000 + i * 5,
+                setTempWire = TemperatureUnits.fahrenheitToWire(225),
+                pitWire = TemperatureUnits.fahrenheitToWire(225),
+                meat1Wire = startWire + ((i * 5) / 7), // steady smooth climb
+                meat2Wire = TemperatureUnits.TEMP_UNPLUGGED,
+                meat3Wire = TemperatureUnits.TEMP_UNPLUGGED,
+                blowerRaw = 2500,
+                isLidOpen = false
+            )
+        }
+        val stats = computeProbeStats(pts5s, settings, TempScale.FAHRENHEIT)
+        val eta = stats[1]?.etaMinutes
+        assertNotNull("ETA should compute at 5s interval", eta)
+        assertTrue("Expected positive ETA, got $eta", eta!! in 5..120)
+    }
 }

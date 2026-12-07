@@ -2,6 +2,7 @@ package com.pitwatch.app.transport
 
 import android.content.Context
 import android.os.SystemClock
+import android.util.Log
 import com.pitwatch.app.protocol.ControllerEvent
 import com.pitwatch.app.protocol.LocalAccessMode
 import com.pitwatch.app.protocol.MeatAlarmAction
@@ -9,6 +10,7 @@ import com.pitwatch.app.protocol.ProtocolCommands
 import com.pitwatch.app.protocol.ProtocolConstants
 import com.pitwatch.app.protocol.TempScale
 import com.pitwatch.app.protocol.TransportKind
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,7 +35,10 @@ import kotlinx.coroutines.launch
  * disconnects, and runs bounded exponential-backoff reconnection on transient drops.
  */
 class DualTransportManager(context: Context) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val exceptionHandler = CoroutineExceptionHandler { _, t ->
+        Log.e("PitWatchTransport", "Transport coroutine failure", t)
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + exceptionHandler)
 
     private val _snapshot = MutableStateFlow(ControllerSnapshot())
     val snapshot: StateFlow<ControllerSnapshot> = _snapshot.asStateFlow()
@@ -136,7 +141,7 @@ class DualTransportManager(context: Context) {
     private val lanTransport: LanMqttTransport = LanMqttTransport(
         context = context,
         onEvent = ::handleLanControllerEvent,
-        onStatusChange = { kind, stage, note, softAp ->
+        onStatusChange = { kind, stage, note, softAp, lanPinRequired ->
             _snapshot.update { cur ->
                 val lanUp = stage == ConnectionStage.CONNECTED
                 val activeKind = resolveActiveKind(cur.bleConnected, lanUp, simulator.isRunning, kind)
@@ -150,6 +155,11 @@ class DualTransportManager(context: Context) {
                         simulator.isRunning -> ConnectionStage.CONNECTED
                         else -> stage
                     },
+                    pinRequired = when {
+                        lanUp -> false
+                        lanPinRequired -> true
+                        else -> cur.pinRequired
+                    },
                     statusNote = note
                 )
             }
@@ -159,7 +169,8 @@ class DualTransportManager(context: Context) {
                 lanPromotionJob?.cancel()
             } else if (stage == ConnectionStage.DISCONNECTED &&
                 !isIntentionalDisconnect &&
-                !simulator.isRunning
+                !simulator.isRunning &&
+                !lanPinRequired
             ) {
                 lanReceivedFirstEvent = false
                 val bleAddr = savedBleAddress
@@ -207,7 +218,7 @@ class DualTransportManager(context: Context) {
 
     fun hasBlePermissions(): Boolean = bleTransport.hasBlePermissions()
 
-    fun setPreference(pref: TransportPreference) {
+    fun setPreference(pref: TransportPreference, autoConnect: Boolean = true) {
         _preference.value = pref
         reconnectJob?.cancel()
         lanPromotionJob?.cancel()
@@ -234,9 +245,12 @@ class DualTransportManager(context: Context) {
                 simulator.stop()
                 lanTransport.disconnect()
                 val bleAddr = savedBleAddress
-                if (!bleAddr.isNullOrBlank()) {
+                if (autoConnect && !bleAddr.isNullOrBlank()) {
                     isIntentionalDisconnect = false
                     bleTransport.connect(bleAddr, savedPin)
+                } else {
+                    isIntentionalDisconnect = true
+                    resetDisconnectedSnapshot()
                 }
             }
 
@@ -244,9 +258,12 @@ class DualTransportManager(context: Context) {
                 simulator.stop()
                 bleTransport.disconnect()
                 val host = savedLanHost
-                if (!host.isNullOrBlank()) {
+                if (autoConnect && !host.isNullOrBlank()) {
                     isIntentionalDisconnect = false
                     lanTransport.connect(host, savedLanPort, savedPin, savedDeviceId, isSoftAp = false)
+                } else {
+                    isIntentionalDisconnect = true
+                    resetDisconnectedSnapshot()
                 }
             }
 
@@ -254,13 +271,34 @@ class DualTransportManager(context: Context) {
                 simulator.stop()
                 val host = savedLanHost
                 val bleAddr = savedBleAddress
-                if (!host.isNullOrBlank()) {
+                if (autoConnect && !host.isNullOrBlank()) {
                     isIntentionalDisconnect = false
                     lanTransport.connect(host, savedLanPort, savedPin, savedDeviceId, isSoftAp = false)
-                } else if (!bleAddr.isNullOrBlank()) {
+                } else if (autoConnect && !bleAddr.isNullOrBlank()) {
                     isIntentionalDisconnect = false
                     bleTransport.connect(bleAddr, savedPin)
+                } else {
+                    isIntentionalDisconnect = true
+                    resetDisconnectedSnapshot()
                 }
+            }
+        }
+    }
+
+    private fun resetDisconnectedSnapshot() {
+        _snapshot.update { cur ->
+            val lanUp = cur.lanConnected
+            val bleUp = cur.bleConnected
+            val simUp = simulator.isRunning
+            if (lanUp || bleUp || simUp) {
+                cur
+            } else {
+                cur.copy(
+                    activeTransport = TransportKind.NONE,
+                    connectionStage = ConnectionStage.DISCONNECTED,
+                    pinRequired = false,
+                    statusNote = "Not connected"
+                )
             }
         }
     }
@@ -421,6 +459,7 @@ class DualTransportManager(context: Context) {
                 meat2Wire = com.pitwatch.app.protocol.TemperatureUnits.TEMP_UNPLUGGED,
                 meat3Wire = com.pitwatch.app.protocol.TemperatureUnits.TEMP_UNPLUGGED,
                 blowerRaw = 0,
+                lastPacketSec = 0,
                 lastPacketReceivedMs = 0L,
                 lastPacketElapsedMs = 0L,
                 activeSteps = emptyMap(),
@@ -505,7 +544,7 @@ class DualTransportManager(context: Context) {
             TransportPreference.SIMULATOR -> simulator.handleCommand(json)
         }
         if (!sent) {
-            _snapshot.update { it.copy(statusNote = "Command pending — smoker offline") }
+            _snapshot.update { it.copy(statusNote = "Couldn't send change — EGG Genius isn't connected") }
         }
         return sent
     }
@@ -524,7 +563,7 @@ class DualTransportManager(context: Context) {
         reconnectJob = scope.launch {
             delay(delayMs)
             if (!isActive || isIntentionalDisconnect || simulator.isRunning || _snapshot.value.pinRequired) return@launch
-            if (lanTransport.isReady || bleTransport.isReady) return@launch
+            if (lanTransport.isActiveOrConnecting || !bleTransport.isDisconnected) return@launch
             val pref = _preference.value
             val host = savedLanHost
             val ble = savedBleAddress
@@ -582,7 +621,7 @@ class DualTransportManager(context: Context) {
             lanReceivedFirstEvent = true
             // Once LAN actually streams telemetry/events, gracefully hand off from BLE in AUTO mode
             if (_preference.value == TransportPreference.AUTO && bleTransport.isReady) {
-                bleTransport.disconnect("Switched to Wi-Fi LAN")
+                bleTransport.disconnect("Switched to home Wi-Fi")
             }
         }
         handleControllerEvent(event)

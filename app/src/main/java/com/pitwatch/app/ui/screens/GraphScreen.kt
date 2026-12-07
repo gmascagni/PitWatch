@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,17 +23,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,14 +71,24 @@ import java.util.Locale
 fun GraphScreen(
     state: PitWatchUiState,
     viewModel: PitWatchViewModel,
-    onShareCsv: (Uri) -> Unit
+    onShareFile: (Uri, String) -> Unit
 ) {
     var showNoteDialog by rememberSaveable { mutableStateOf(false) }
+    var showShareDialog by rememberSaveable { mutableStateOf(false) }
+    var showFullscreenChart by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val is24h = DateFormat.is24HourFormat(context)
     val fmt = remember(is24h) {
         SimpleDateFormat(if (is24h) "HH:mm:ss" else "h:mm:ss a", Locale.US)
     }
+
+    val p1Cfg = state.alarmSettings.probeConfig(1)
+    val p2Cfg = state.alarmSettings.probeConfig(2)
+    val p3Cfg = state.alarmSettings.probeConfig(3)
+    val pitLowW = if (state.alarmSettings.pitAlarmEnabled) state.alarmSettings.pitLowWire else null
+    val pitHighW = if (state.alarmSettings.pitAlarmEnabled) state.alarmSettings.pitHighWire else null
+    val m1TargetW = if (p1Cfg?.enabled == true) p1Cfg.targetWire else null
+    val m1EtaMins = state.probeStats[1]?.etaMinutes
 
     Box(
         modifier = Modifier
@@ -111,12 +128,12 @@ fun GraphScreen(
                             Text("Note")
                         }
                         FilledTonalButton(
-                            enabled = state.activeSession != null && state.telemetry.isNotEmpty(),
-                            onClick = { viewModel.exportCsv(null, onShareCsv) }
+                            enabled = state.chartTelemetry.isNotEmpty(),
+                            onClick = { showShareDialog = true }
                         ) {
                             Icon(Icons.Rounded.IosShare, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Export")
+                            Text("Share")
                         }
                     }
                 }
@@ -135,7 +152,7 @@ fun GraphScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Comparing with: ${state.ghostTitle}",
+                                text = "Overlaying: ${state.ghostTitle}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = PitColors.TextPrimary,
                                 maxLines = 1,
@@ -158,12 +175,18 @@ fun GraphScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Live Preview • Start a Cook to save history & export CSV",
+                            text = "Live Preview • Start a Cook to save history & share",
                             style = MaterialTheme.typography.labelMedium,
                             color = PitColors.Amber,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
                     }
+                }
+            }
+
+            if (state.chartTelemetry.size >= 2) {
+                item {
+                    GraphHeroKpiRow(state)
                 }
             }
 
@@ -173,13 +196,18 @@ fun GraphScreen(
                     notes = state.notes,
                     ghostPoints = state.ghostPoints,
                     scale = state.snapshot.scale,
-                    probe1Label = state.alarmSettings.probeConfig(1)?.label ?: ProbeAlarmConfig.defaultLabel(1),
-                    probe2Label = state.alarmSettings.probeConfig(2)?.label ?: ProbeAlarmConfig.defaultLabel(2),
-                    probe3Label = state.alarmSettings.probeConfig(3)?.label ?: ProbeAlarmConfig.defaultLabel(3),
-                    probe1Enabled = state.alarmSettings.probeConfig(1)?.enabled ?: true,
-                    probe2Enabled = state.alarmSettings.probeConfig(2)?.enabled ?: false,
-                    probe3Enabled = state.alarmSettings.probeConfig(3)?.enabled ?: false,
-                    compact = false
+                    probe1Label = p1Cfg?.label ?: ProbeAlarmConfig.defaultLabel(1),
+                    probe2Label = p2Cfg?.label ?: ProbeAlarmConfig.defaultLabel(2),
+                    probe3Label = p3Cfg?.label ?: ProbeAlarmConfig.defaultLabel(3),
+                    probe1Enabled = p1Cfg?.enabled ?: true,
+                    probe2Enabled = p2Cfg?.enabled ?: false,
+                    probe3Enabled = p3Cfg?.enabled ?: false,
+                    pitLowWire = pitLowW,
+                    pitHighWire = pitHighW,
+                    meat1TargetWire = m1TargetW,
+                    meat1EtaMinutes = m1EtaMins,
+                    compact = false,
+                    onToggleFullscreen = { showFullscreenChart = true }
                 )
             }
 
@@ -293,6 +321,171 @@ fun GraphScreen(
                 TextButton(onClick = { showNoteDialog = false }) { Text("Cancel") }
             }
         )
+    }
+
+    if (showShareDialog) {
+        AlertDialog(
+            onDismissRequest = { showShareDialog = false },
+            title = { Text("Share Cook") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Share a clean cook summary graphic with friends, or save the full temperature log.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PitColors.TextSecondary
+                    )
+                    Button(
+                        onClick = {
+                            showShareDialog = false
+                            viewModel.shareCookCardImage { uri ->
+                                onShareFile(uri, "image/png")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Share Cook Summary Card (Image)")
+                    }
+                    OutlinedButton(
+                        enabled = state.activeSession != null && state.telemetry.isNotEmpty(),
+                        onClick = {
+                            showShareDialog = false
+                            viewModel.exportCsv(null) { uri ->
+                                onShareFile(uri, "text/csv")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Export Full Spreadsheet Data")
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showShareDialog = false }) { Text("Close") }
+            }
+        )
+    }
+
+    if (showFullscreenChart) {
+        Dialog(
+            onDismissRequest = { showFullscreenChart = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                color = PitColors.Background,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = state.activeSession?.title ?: "Live Temperature Graph",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = PitColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { showFullscreenChart = false }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close Full Screen", tint = PitColors.TextPrimary)
+                        }
+                    }
+                    PitWatchChart(
+                        points = state.chartTelemetry,
+                        notes = state.notes,
+                        ghostPoints = state.ghostPoints,
+                        scale = state.snapshot.scale,
+                        probe1Label = p1Cfg?.label ?: ProbeAlarmConfig.defaultLabel(1),
+                        probe2Label = p2Cfg?.label ?: ProbeAlarmConfig.defaultLabel(2),
+                        probe3Label = p3Cfg?.label ?: ProbeAlarmConfig.defaultLabel(3),
+                        probe1Enabled = p1Cfg?.enabled ?: true,
+                        probe2Enabled = p2Cfg?.enabled ?: false,
+                        probe3Enabled = p3Cfg?.enabled ?: false,
+                        pitLowWire = pitLowW,
+                        pitHighWire = pitHighW,
+                        meat1TargetWire = m1TargetW,
+                        meat1EtaMinutes = m1EtaMins,
+                        compact = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GraphHeroKpiRow(state: PitWatchUiState) {
+    val pts = state.chartTelemetry
+    val scale = state.snapshot.scale
+    val avgPit = remember(pts, scale) {
+        val vals = pts.mapNotNull { TemperatureUnits.wireToDisplayFloat(it.pitWire, scale) }
+        if (vals.isNotEmpty()) "${vals.average().roundToInt()}${scale.symbol}" else "—"
+    }
+    val inRangePct = remember(pts, state.alarmSettings.pitLowWire, state.alarmSettings.pitHighWire) {
+        val lo = state.alarmSettings.pitLowWire
+        val hi = state.alarmSettings.pitHighWire
+        val valid = pts.filter { TemperatureUnits.isValidReading(it.pitWire) }
+        if (valid.isNotEmpty()) {
+            val hits = valid.count { it.pitWire in lo..hi }
+            "${((hits * 100f) / valid.size).roundToInt()}%"
+        } else {
+            "—"
+        }
+    }
+    val peakFood = state.probeStats[1]?.maxWire?.let { TemperatureUnits.formatWireTemp(it, scale, true) } ?: "—"
+    val avgFan = remember(pts) {
+        if (pts.isNotEmpty()) "${pts.map { TemperatureUnits.blowerToPercent(it.blowerRaw) }.average().roundToInt()}%" else "—"
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            KpiStatTile("Avg Pit", avgPit, PitColors.Ember, Modifier.weight(1f))
+            KpiStatTile("In Sweet Spot", inRangePct, PitColors.PitOk, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            KpiStatTile(
+                label = "Peak ${state.alarmSettings.probeConfig(1)?.label ?: "Probe 1"}",
+                value = peakFood,
+                accent = PitColors.Probe1,
+                modifier = Modifier.weight(1f)
+            )
+            KpiStatTile("Avg Airflow", avgFan, PitColors.FanBlue, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun KpiStatTile(label: String, value: String, accent: Color, modifier: Modifier = Modifier) {
+    PitCard(radius = 14.dp, modifier = modifier) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = PitColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                color = accent,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 

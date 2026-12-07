@@ -89,7 +89,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/widget_default_fan"
-                android:textColor="#818CF8"
+                android:textColor="#67B7E1"
                 android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>

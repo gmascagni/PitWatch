@@ -250,6 +250,8 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
 
     fun disconnectSmoker() {
         val hadActiveCook = uiState.value.activeSession != null
+        val rt = uiState.value.restTimer
+        val hasActiveRest = rt.endEpochMs > System.currentTimeMillis()
         preCookTelemetry.value = emptyList()
         lastPreCookSec = 0
         app.transportManager.disconnectAll()
@@ -260,16 +262,22 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             if (uiState.value.preference == TransportPreference.SIMULATOR) {
                 app.preferencesStore.updateDeviceConfig { it.copy(preference = TransportPreference.AUTO) }
-                app.transportManager.setPreference(TransportPreference.AUTO)
+                app.transportManager.setPreference(TransportPreference.AUTO, autoConnect = false)
             }
-            if (!hadActiveCook) {
+            if (!hadActiveCook && !hasActiveRest) {
                 app.stopMonitorService()
             }
         }
-        _statusBanner.value = if (!hadActiveCook) {
-            "Disconnected — Overnight protection off"
-        } else {
-            "Disconnected — Cook log remains active"
+        com.pitwatch.app.widget.PitWatchWidgetProvider.updateAll(
+            app,
+            app.transportManager.snapshot.value,
+            uiState.value.alarmSettings,
+            false
+        )
+        _statusBanner.value = when {
+            hadActiveCook -> "Disconnected — Cook history stays saved"
+            hasActiveRest -> "Disconnected — Rest timer stays active"
+            else -> "Disconnected — Overnight alerts paused"
         }
     }
 
@@ -308,9 +316,19 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
 
     fun updateAlarmSettings(transform: (AlarmSettings) -> AlarmSettings): AlarmSettings {
         val prev = uiState.value.alarmSettings
-        val next = transform(prev)
+        val rawNext = transform(prev)
+        val next = rawNext.copy(
+            probes = rawNext.probes.map { p ->
+                if (p.enabled && p.action == MeatAlarmAction.OFF) {
+                    p.copy(action = MeatAlarmAction.ON)
+                } else {
+                    p
+                }
+            }
+        )
         viewModelScope.launch {
-            app.preferencesStore.updateAlarmSettings(transform)
+            app.preferencesStore.saveAlarmSettings(next)
+            app.cookRepository.syncActiveSessionProbeMetadata(next)
         }
 
         val pitChanged = next.pitAlarmEnabled != prev.pitAlarmEnabled ||
@@ -344,10 +362,13 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
         return next
     }
 
-    fun updateRampConfig(transform: (RampModeConfig) -> RampModeConfig) {
+    fun updateRampConfig(
+        anchorPitWire: Int? = null,
+        transform: (RampModeConfig) -> RampModeConfig
+    ) {
         val next = transform(uiState.value.rampConfig)
         if (next.enabled && !uiState.value.rampConfig.enabled) {
-            app.rampModeController.setBasePitTarget(uiState.value.snapshot.setTempWire)
+            app.rampModeController.setBasePitTarget(anchorPitWire ?: uiState.value.snapshot.setTempWire)
         }
         viewModelScope.launch {
             app.preferencesStore.saveRampConfig(next)
@@ -359,18 +380,7 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
         app.alarmAudioPlayer.stop()
         app.getSystemService(android.app.NotificationManager::class.java)
             ?.cancel(CookMonitorService.NOTIFICATION_ID_ALARM)
-        if (app.isDozeProtectionActive.value) {
-            runCatching {
-                ContextCompat.startForegroundService(
-                    app,
-                    Intent(app, CookMonitorService::class.java).apply {
-                        action = CookMonitorService.ACTION_ACK_ALARM
-                    }
-                )
-            }
-        } else {
-            app.transportManager.sendAlarmAck()
-        }
+        app.transportManager.sendAlarmAck()
     }
 
     fun snoozeAllAlarms(minutes: Int = 5) {
@@ -378,16 +388,6 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
         app.alarmAudioPlayer.stop()
         app.getSystemService(android.app.NotificationManager::class.java)
             ?.cancel(CookMonitorService.NOTIFICATION_ID_ALARM)
-        if (app.isDozeProtectionActive.value) {
-            runCatching {
-                ContextCompat.startForegroundService(
-                    app,
-                    Intent(app, CookMonitorService::class.java).apply {
-                        action = CookMonitorService.ACTION_SNOOZE_ALARM
-                    }
-                )
-            }
-        }
     }
 
     fun triggerTestAlarm() {
@@ -458,29 +458,31 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
                 pitTargetWire = state.snapshot.setTempWire,
                 alarmSettings = nextAlarms
             )
-            _statusBanner.value = "Started cook log: $title"
+            _statusBanner.value = "Cook started: $title"
         }
     }
 
     fun stopActiveCook(saveAsRecipe: Boolean = false) {
         viewModelScope.launch {
             app.cookRepository.stopActiveCook(saveAsRecipe = saveAsRecipe)
-            _statusBanner.value = if (saveAsRecipe) "Cook saved to History & Recipes" else "Cook session ended"
+            _statusBanner.value = if (saveAsRecipe) "Cook saved to Saved Cooks" else "Cook finished"
         }
     }
 
     fun bookmarkActiveCookAsRecipe() {
         viewModelScope.launch {
             app.cookRepository.bookmarkActiveCookAsRecipe()
-            _statusBanner.value = "Saved as recipe — cook logging continues"
+            _statusBanner.value = "Saved to Saved Cooks — still tracking live"
         }
     }
 
     fun addCookNote(tag: String, text: String) {
         if (text.isBlank()) return
+        val recentPacketSec = uiState.value.snapshot.lastPacketSec
+            .takeIf { it > 0 && kotlin.math.abs(System.currentTimeMillis() / 1000L - it) <= 20L }
         viewModelScope.launch {
-            app.cookRepository.addNoteToActiveCook(tag, text, uiState.value.snapshot.lastPacketSec.takeIf { it > 0 })
-            _statusBanner.value = "Added $tag marker to timeline"
+            app.cookRepository.addNoteToActiveCook(tag, text, recentPacketSec)
+            _statusBanner.value = "Added $tag note"
         }
     }
 
@@ -495,7 +497,7 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
     ) {
         viewModelScope.launch {
             app.cookRepository.saveSessionAsRecipe(sessionId, title, rub, fuel, weather, outcome, rating)
-            _statusBanner.value = "Saved recipe template \"$title\""
+            _statusBanner.value = "Saved \"$title\""
         }
     }
 
@@ -521,7 +523,7 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
             val updatedProbes = cur.probes.map { p ->
                 if (p.probeIndex == 1) {
                     p.copy(
-                        label = preset.name,
+                        label = preset.shortName,
                         enabled = true,
                         targetWire = pullWire,
                         warmHoldWire = warmWire,
@@ -538,7 +540,7 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
                 probes = updatedProbes
             )
         }
-        updateRampConfig {
+        updateRampConfig(anchorPitWire = pitWire) {
             it.copy(
                 enabled = preset.recommendRampMode,
                 controlProbeIndex = 1,
@@ -548,9 +550,11 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
 
         if (startSessionNow) {
             startMonitorService()
+            preCookTelemetry.value = emptyList()
+            lastPreCookSec = 0
             viewModelScope.launch {
                 app.cookRepository.startNewCook(
-                    title = "${preset.name} (${"%.1f".format(weightLbs)} lb)",
+                    title = "${preset.shortName} (${"%.1f".format(weightLbs)} lb)",
                     cutName = preset.name,
                     weightLbs = weightLbs,
                     pitTargetWire = pitWire,
@@ -563,7 +567,7 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
         val scale = uiState.value.snapshot.scale
         val pitDisp = TemperatureUnits.formatWireTemp(pitWire, scale, true)
         val pullDisp = TemperatureUnits.formatWireTemp(pullWire, scale, true)
-        _statusBanner.value = "Applied ${preset.name} ($pitDisp pit -> $pullDisp target)"
+        _statusBanner.value = "Applied ${preset.shortName} ($pitDisp pit • $pullDisp target)"
     }
 
     fun launchRecipeTemplate(recipe: CookSessionEntity) {
@@ -601,19 +605,24 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
             ghostPoints.value = app.cookRepository.getTelemetryOnce(recipe.id)
             ghostTitle.value = recipe.title
         }
-        _statusBanner.value = "Loaded recipe & ghost curve: ${recipe.title}"
+        _statusBanner.value = "Loaded cook & comparison curve: ${recipe.title}"
     }
 
     fun toggleGhostOverlay(session: CookSessionEntity) {
         viewModelScope.launch {
-            if (ghostSessionId.value == session.id && ghostPoints.value.isNotEmpty()) {
+            if (ghostSessionId.value == session.id) {
                 clearGhostOverlay()
-            } else {
-                ghostSessionId.value = session.id
-                ghostPoints.value = app.cookRepository.getTelemetryOnce(session.id)
-                ghostTitle.value = session.title
-                _statusBanner.value = "Ghost overlay active: ${session.title}"
+                return@launch
             }
+            val pts = app.cookRepository.getTelemetryOnce(session.id)
+            if (pts.size < 2) {
+                _statusBanner.value = "\"${session.title}\" doesn't have enough graph points to compare yet"
+                return@launch
+            }
+            ghostSessionId.value = session.id
+            ghostPoints.value = pts
+            ghostTitle.value = session.title
+            _statusBanner.value = "Comparing with past cook: ${session.title}"
         }
     }
 
@@ -626,8 +635,45 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
     fun exportCsv(sessionId: Long?, onUriReady: (Uri) -> Unit) {
         val targetId = sessionId ?: uiState.value.activeSession?.id ?: return
         viewModelScope.launch {
-            val uri = app.cookRepository.exportSessionCsv(targetId, uiState.value.snapshot.scale)
-            if (uri != null) onUriReady(uri)
+            runCatching {
+                app.cookRepository.exportSessionCsv(targetId, uiState.value.snapshot.scale)
+            }.onSuccess { uri ->
+                if (uri != null) onUriReady(uri) else _statusBanner.value = "Couldn't prepare cook spreadsheet"
+            }.onFailure {
+                _statusBanner.value = "Couldn't export cook spreadsheet — please try again"
+            }
+        }
+    }
+
+    fun shareCookCardImage(onUriReady: (Uri) -> Unit) {
+        val state = uiState.value
+        val points = state.chartTelemetry
+        if (points.size < 2) {
+            _statusBanner.value = "Need a few live graph points before creating a cook card"
+            return
+        }
+        val title = state.activeSession?.title ?: "Big Green Egg Smoke"
+        val p1Name = state.alarmSettings.probeConfig(1)?.label ?: "Probe 1"
+        val p2Name = state.alarmSettings.probeConfig(2)?.label ?: "Probe 2"
+        viewModelScope.launch {
+            runCatching {
+                com.pitwatch.app.data.CookCardExporter.exportSummaryPng(
+                    context = app,
+                    title = title,
+                    subtitle = state.activeSession?.cutName.orEmpty(),
+                    weightLbs = state.activeSession?.weightLbs,
+                    points = points,
+                    notes = state.notes,
+                    scale = state.snapshot.scale,
+                    probe1Label = p1Name,
+                    probe2Label = p2Name,
+                    probeStats = state.probeStats
+                )
+            }.onSuccess { uri ->
+                if (uri != null) onUriReady(uri) else _statusBanner.value = "Couldn't generate cook summary image"
+            }.onFailure {
+                _statusBanner.value = "Couldn't generate cook summary image"
+            }
         }
     }
 
@@ -649,7 +695,7 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun connectBleWithPin(pin: Int?): Boolean {
-        val cleanPin = pin?.takeIf { it in 1000..9999 }
+        val cleanPin = pin?.takeIf { it in 2..9999 }
         val ok = app.transportManager.connectSavedBleWithPin(cleanPin)
         if (ok && cleanPin != null) {
             viewModelScope.launch {
@@ -718,15 +764,15 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
             cookTargetTempWire = cookTargetTempWire,
             holdTempWire = holdTempWire
         )
-        _statusBanner.value = "Sent 3-stage Smoke -> Cook -> Hold program to controller"
+        _statusBanner.value = "Started 3-stage Smoke → Cook → Hold program"
     }
 
     fun openHistoricalCook(sessionId: Long) {
         viewModelScope.launch {
-            val session = app.cookRepository.pastCooks.let { _ -> null }
+            val targetSess = uiState.value.pastCooks.firstOrNull { it.id == sessionId }
+                ?: app.cookRepository.getSessionById(sessionId)
             val pts = app.cookRepository.getTelemetryOnce(sessionId)
             val notes = app.cookRepository.getNotesOnce(sessionId)
-            val targetSess = uiState.value.pastCooks.firstOrNull { it.id == sessionId } ?: session
             if (targetSess != null) {
                 inspectingCook.value = HistoricalCookDetail(targetSess, pts, notes)
             }
@@ -743,7 +789,7 @@ class PitWatchViewModel(application: Application) : AndroidViewModel(application
 
     fun provisionControllerWifi(ssid: String, password: String) {
         app.transportManager.sendWifiProvisioning(ssid, password)
-        _statusBanner.value = "Sent Wi-Fi network \"$ssid\" to smoker"
+        _statusBanner.value = "Sent Wi-Fi network \"$ssid\" to EGG Genius"
     }
 
     // Simulator faults for live verification
@@ -817,7 +863,7 @@ internal fun computeProbeStats(
         }
     }
 
-    val recentWindow = points.takeLast(minOf(points.size, 60))
+    val recentWindow = points.takeLast(minOf(points.size, 150))
     val latestPitWire = recentWindow.lastOrNull { TemperatureUnits.isValidReading(it.pitWire) }?.pitWire
     val result = mutableMapOf<Int, ProbeTelemetryStats>()
 

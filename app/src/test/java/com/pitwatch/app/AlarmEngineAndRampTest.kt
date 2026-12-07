@@ -1,6 +1,7 @@
 package com.pitwatch.app
 
 import com.pitwatch.app.data.AlarmSettings
+import com.pitwatch.app.data.CookPresetsCatalog
 import com.pitwatch.app.data.ProbeAlarmConfig
 import com.pitwatch.app.data.RampModeConfig
 import com.pitwatch.app.protocol.TemperatureUnits
@@ -165,5 +166,59 @@ class AlarmEngineAndRampTest {
         // disarmSession clears state cleanly
         engine.disarmSession()
         assertTrue(engine.activeAlarms.value.isEmpty())
+    }
+
+    @Test
+    fun `auto slow-down prevents false pit-low alert and offline idle suppresses watchdog`() {
+        var now = 2_000_000L
+        val engine = AlarmEngine { now }
+        engine.armSession(now)
+
+        val settings = AlarmSettings(
+            pitAlarmEnabled = true,
+            pitLowWire = TemperatureUnits.fahrenheitToWire(205),
+            pitHighWire = TemperatureUnits.fahrenheitToWire(250),
+            watchdogEnabled = true,
+            watchdogTimeoutSec = 60
+        )
+
+        // When Auto Slow-Down lowers pit setpoint toward 175F, 185F is safely inside target band
+        val rampingSnap = ControllerSnapshot(
+            connectionStage = ConnectionStage.CONNECTED,
+            pitWire = TemperatureUnits.fahrenheitToWire(185),
+            lastPacketReceivedMs = now
+        )
+        engine.evaluateFiltered(
+            snapshot = rampingSnap,
+            settings = settings,
+            isRamping = true,
+            effectivePitTargetWire = TemperatureUnits.fahrenheitToWire(175)
+        )
+        assertFalse(engine.activeAlarms.value.any { it.category == AlarmCategory.PIT_LOW })
+
+        // Disconnected before first packet -> no phantom disconnect alert
+        engine.disarmSession()
+        now += 120_000L
+        engine.armSession(now - 90_000L)
+        val idleSnap = ControllerSnapshot(
+            connectionStage = ConnectionStage.DISCONNECTED,
+            lastPacketReceivedMs = 0L
+        )
+        engine.evaluateFiltered(idleSnap, settings)
+        assertFalse(engine.activeAlarms.value.any { it.category == AlarmCategory.CONNECTION_LOST })
+    }
+
+    @Test
+    fun `cook guides include all 12 Big Green Egg cuts and zero Kamado branding`() {
+        val ids = CookPresetsCatalog.all.map { it.id }.toSet()
+        assertEquals(12, ids.size)
+        assertTrue(ids.contains("pork_belly"))
+        assertTrue(ids.contains("spatchcock_turkey"))
+        assertTrue(ids.contains("chuck_roast"))
+        assertTrue(ids.contains("reverse_sear_ribeye"))
+        CookPresetsCatalog.all.forEach { preset ->
+            val combined = listOf(preset.name, preset.shortName, preset.wrapAdvice, preset.fuelSetup).joinToString(" ")
+            assertFalse("Found 'kamado' in ${preset.id}", combined.contains("kamado", ignoreCase = true))
+        }
     }
 }

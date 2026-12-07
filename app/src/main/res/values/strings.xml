@@ -1,9 +1,9 @@
 <resources>
     <string name="app_name">PitWatch</string>
     <string name="widget_default_status">OFFLINE</string>
-    <string name="widget_default_temp">---</string>
-    <string name="widget_default_target">Target ---</string>
-    <string name="widget_default_probe1">Probe 1: ---</string>
+    <string name="widget_default_temp">—</string>
+    <string name="widget_default_target">Target —</string>
+    <string name="widget_default_probe1">Probe 1: —</string>
     <string name="widget_default_fan">Fan 0%</string>
     <string name="widget_default_updated">Tap to open PitWatch</string>
 </resources>

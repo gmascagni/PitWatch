@@ -73,7 +73,7 @@ enum class PitDestination(val label: String, val icon: ImageVector) {
     GRAPH("Graph", Icons.AutoMirrored.Rounded.ShowChart),
     ALARMS("Alarms", Icons.Rounded.NotificationsActive),
     GUIDES("Guides", Icons.AutoMirrored.Rounded.MenuBook),
-    DEVICE("Smoker", Icons.Rounded.SettingsInputAntenna)
+    DEVICE("EGG Genius", Icons.Rounded.SettingsInputAntenna)
 }
 
 @Composable
@@ -82,11 +82,12 @@ fun PitWatchApp(
     windowSizeClass: WindowSizeClass,
     onRequestBlePermissionsOnly: () -> Unit,
     onRequestBlePermissionsAndScan: () -> Unit,
+    onRequestNotifications: () -> Unit,
     onRequestBatteryUnrestricted: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     onOpenFullScreenIntentSettings: () -> Unit,
     onPickRingtone: () -> Unit,
-    onShareCsv: (Uri) -> Unit
+    onShareFile: (Uri, String) -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
     val banner by viewModel.statusBanner.collectAsState()
@@ -213,11 +214,12 @@ fun PitWatchApp(
                             PitDestination.GRAPH -> GraphScreen(
                                 state = state,
                                 viewModel = viewModel,
-                                onShareCsv = onShareCsv
+                                onShareFile = onShareFile
                             )
                             PitDestination.ALARMS -> AlarmsScreen(
                                 state = state,
                                 viewModel = viewModel,
+                                onRequestNotifications = onRequestNotifications,
                                 onRequestBatteryUnrestricted = onRequestBatteryUnrestricted,
                                 onOpenExactAlarmSettings = onOpenExactAlarmSettings,
                                 onOpenFullScreenIntentSettings = onOpenFullScreenIntentSettings,
@@ -226,7 +228,7 @@ fun PitWatchApp(
                             PitDestination.GUIDES -> GuidesRecipesScreen(
                                 state = state,
                                 viewModel = viewModel,
-                                onShareCsv = onShareCsv,
+                                onShareFile = onShareFile,
                                 onNavigate = { destination = it }
                             )
                             PitDestination.DEVICE -> DeviceScreen(

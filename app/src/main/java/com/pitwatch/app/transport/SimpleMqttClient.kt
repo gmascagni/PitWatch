@@ -22,6 +22,8 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 import javax.net.SocketFactory
 
+class MqttAuthRejectedException(val code: Int) : IOException("Controller rejected PIN (code $code)")
+
 /**
  * Lightweight, clean-room MQTT 3.1.1 TCP client tailored for local controller brokers
  * (tcp://<host>:1883, cleanSession=true, keepAlive=15s, QoS 0/1).
@@ -77,6 +79,9 @@ class SimpleMqttClient(
             }
             val returnCode = connack.body[1].toInt() and 0xFF
             if (returnCode != 0) {
+                if (returnCode == 4 || returnCode == 5) {
+                    throw MqttAuthRejectedException(returnCode)
+                }
                 throw IOException("MQTT CONNACK rejected with code $returnCode")
             }
 

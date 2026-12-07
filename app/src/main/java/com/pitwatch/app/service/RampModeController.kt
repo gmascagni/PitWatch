@@ -30,6 +30,8 @@ class RampModeController(
     fun setBasePitTarget(pitTargetWire: Int) {
         synchronized(lock) {
             basePitTargetWire = pitTargetWire
+            lastCommandedSetTempWire = null
+            lastCommandSentAtMs = 0L
         }
     }
 

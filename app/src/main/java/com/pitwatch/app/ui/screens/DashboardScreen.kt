@@ -137,6 +137,7 @@ fun DashboardScreen(
                             snapshot = state.snapshot,
                             hasActiveAlarm = state.activeAlarms.isNotEmpty(),
                             isRamping = state.rampStatus.isRamping,
+                            pitRateDegPerHour = state.probeStats[0]?.rateDegPerHour,
                             onStepSetpoint = viewModel::adjustSetpointByDisplayStep,
                             onClickSetpoint = { showSetpointDialog = true }
                         )
@@ -176,6 +177,10 @@ fun DashboardScreen(
                             probe1Enabled = state.alarmSettings.probeConfig(1)?.enabled ?: true,
                             probe2Enabled = state.alarmSettings.probeConfig(2)?.enabled ?: false,
                             probe3Enabled = state.alarmSettings.probeConfig(3)?.enabled ?: false,
+                            pitLowWire = if (state.alarmSettings.pitAlarmEnabled) state.alarmSettings.pitLowWire else null,
+                            pitHighWire = if (state.alarmSettings.pitAlarmEnabled) state.alarmSettings.pitHighWire else null,
+                            meat1TargetWire = if (state.alarmSettings.probeConfig(1)?.enabled == true) state.alarmSettings.probeConfig(1)?.targetWire else null,
+                            meat1EtaMinutes = state.probeStats[1]?.etaMinutes,
                             compact = true
                         )
                     }
@@ -196,6 +201,7 @@ fun DashboardScreen(
                         snapshot = state.snapshot,
                         hasActiveAlarm = state.activeAlarms.isNotEmpty(),
                         isRamping = state.rampStatus.isRamping,
+                        pitRateDegPerHour = state.probeStats[0]?.rateDegPerHour,
                         onStepSetpoint = viewModel::adjustSetpointByDisplayStep,
                         onClickSetpoint = { showSetpointDialog = true }
                     )
@@ -229,6 +235,10 @@ fun DashboardScreen(
                         probe1Enabled = state.alarmSettings.probeConfig(1)?.enabled ?: true,
                         probe2Enabled = state.alarmSettings.probeConfig(2)?.enabled ?: false,
                         probe3Enabled = state.alarmSettings.probeConfig(3)?.enabled ?: false,
+                        pitLowWire = if (state.alarmSettings.pitAlarmEnabled) state.alarmSettings.pitLowWire else null,
+                        pitHighWire = if (state.alarmSettings.pitAlarmEnabled) state.alarmSettings.pitHighWire else null,
+                        meat1TargetWire = if (state.alarmSettings.probeConfig(1)?.enabled == true) state.alarmSettings.probeConfig(1)?.targetWire else null,
+                        meat1EtaMinutes = state.probeStats[1]?.etaMinutes,
                         compact = true
                     )
                 }
@@ -362,7 +372,7 @@ fun DashboardScreen(
         AlertDialog(
             onDismissRequest = { showStopConfirmDialog = false },
             title = { Text("End Active Cook?") },
-            text = { Text("Stop recording new telemetry for \"${state.activeSession?.title ?: "this cook"}\", or finish now and start a 30-minute carryover rest timer.") },
+            text = { Text("Stop recording temperatures for \"${state.activeSession?.title ?: "this cook"}\", or finish now and start a 30-minute carryover rest timer.") },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = {
@@ -514,7 +524,8 @@ private fun StatusHeaderBar(
                     style = MaterialTheme.typography.titleSmall,
                     color = PitColors.TextPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
             }
 
@@ -527,7 +538,7 @@ private fun StatusHeaderBar(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Shield,
@@ -536,7 +547,7 @@ private fun StatusHeaderBar(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "Overnight Guard",
+                            text = "Guarded",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = PitColors.PitOk,
@@ -636,7 +647,7 @@ private fun CookSessionControlBar(
                             Icon(Icons.Rounded.SettingsInputAntenna, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "Find My Smoker",
+                                text = "Find My EGG Genius",
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -697,7 +708,14 @@ private fun CookSessionControlBar(
             }
 
             else -> {
-                val elapsedMin = ((System.currentTimeMillis() - active.startedAtMs) / 60_000L).coerceAtLeast(0L)
+                var nowMs by remember(active.id) { mutableLongStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(active.id) {
+                    while (true) {
+                        nowMs = System.currentTimeMillis()
+                        delay(30_000L)
+                    }
+                }
+                val elapsedMin = ((nowMs - active.startedAtMs) / 60_000L).coerceAtLeast(0L)
                 val elapsedLabel = if (elapsedMin >= 60) "${elapsedMin / 60}h ${elapsedMin % 60}m elapsed" else "${elapsedMin}m elapsed"
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -731,8 +749,13 @@ private fun CookSessionControlBar(
                             Spacer(Modifier.width(4.dp))
                             Text("Save", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
-                        OutlinedButton(onClick = onRequestStopCook) {
-                            Icon(Icons.Rounded.Stop, contentDescription = "End Cook", tint = PitColors.CriticalRed)
+                        OutlinedButton(
+                            onClick = onRequestStopCook,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Stop, contentDescription = null, tint = PitColors.CriticalRed, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("End", color = PitColors.CriticalRed, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -827,14 +850,7 @@ private fun ProbeCardsSection(state: PitWatchUiState, viewModel: PitWatchViewMod
                                             modifier = Modifier.size(14.dp)
                                         )
                                     }
-                                    val probePrefix = if (
-                                        probeCfg.label.trim().equals(ProbeAlarmConfig.defaultLabel(probeCfg.probeIndex), ignoreCase = true)
-                                    ) {
-                                        ""
-                                    } else {
-                                        "Probe ${probeCfg.probeIndex} • "
-                                    }
-                                    val targetPart = probePrefix + if (probeCfg.enabled) {
+                                    val targetPart = if (probeCfg.enabled) {
                                         "Target ${TemperatureUnits.formatWireTemp(probeCfg.targetWire, state.snapshot.scale, true)}"
                                     } else {
                                         "Alert off"
@@ -845,10 +861,18 @@ private fun ProbeCardsSection(state: PitWatchUiState, viewModel: PitWatchViewMod
                                         " • $dur (Ready ~$readyAt)"
                                     }.orEmpty()
                                     Text(
-                                        text = targetPart + etaPart,
+                                        text = targetPart,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = PitColors.TextSecondary
                                     )
+                                    if (etaPart.isNotEmpty()) {
+                                        Text(
+                                            text = etaPart.removePrefix(" • "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = accent,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                             Spacer(Modifier.width(8.dp))
@@ -1199,10 +1223,12 @@ private fun CookProgramConfigDialog(
     val cookD = cookTempStr.toIntOrNull()
     val targetD = cookTargetStr.toIntOrNull()
     val holdD = holdTempStr.toIntOrNull()
+    val minMeatD = if (scale == TempScale.FAHRENHEIT) 90 else 32
+    val maxMeatD = if (scale == TempScale.FAHRENHEIT) 220 else 105
     val valid = smokeD != null && smokeD in minD..maxD &&
         cookD != null && cookD in minD..maxD &&
         holdD != null && holdD in minD..maxD &&
-        (!endByTemp || (targetD != null && targetD in 90..220))
+        (!endByTemp || (targetD != null && targetD in minMeatD..maxMeatD))
 
     AlertDialog(
         onDismissRequest = onDismiss,

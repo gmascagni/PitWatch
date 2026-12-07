@@ -75,6 +75,7 @@ fun StatusHaloDial(
     snapshot: ControllerSnapshot,
     hasActiveAlarm: Boolean,
     isRamping: Boolean,
+    pitRateDegPerHour: Float? = null,
     onStepSetpoint: (Int) -> Unit,
     onClickSetpoint: () -> Unit,
     modifier: Modifier = Modifier
@@ -182,7 +183,28 @@ fun StatusHaloDial(
                         )
                     }
 
-                    // Background track
+                    // Background track + subtle dial tick marks around 270deg arc
+                    for (step in 0..18) {
+                        val frac = step / 18f
+                        val tickRad = (135f + 270f * frac) * (PI / 180.0)
+                        val isMajor = step % 3 == 0
+                        val tickInner = radius + strokePx * 0.62f
+                        val tickOuter = radius + strokePx * (if (isMajor) 0.96f else 0.80f)
+                        drawLine(
+                            color = palette.surfaceBorder.copy(alpha = if (isMajor) 0.85f else 0.45f),
+                            start = Offset(
+                                center.x + (tickInner * cos(tickRad)).toFloat(),
+                                center.y + (tickInner * sin(tickRad)).toFloat()
+                            ),
+                            end = Offset(
+                                center.x + (tickOuter * cos(tickRad)).toFloat(),
+                                center.y + (tickOuter * sin(tickRad)).toFloat()
+                            ),
+                            strokeWidth = if (isMajor) 2.dp.toPx() else 1.2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+
                     drawArc(
                         color = palette.surfaceElevated,
                         startAngle = 135f,
@@ -283,10 +305,18 @@ fun StatusHaloDial(
                             maxLines = 1
                         )
                         val delta = pitDisp - setDisp
+                        val trendSuffix = pitRateDegPerHour?.let { rate ->
+                            val r = rate.toInt()
+                            when {
+                                r >= 3 -> " • ↑${r}°/hr"
+                                r <= -3 -> " • ↓${abs(r)}°/hr"
+                                else -> ""
+                            }
+                        }.orEmpty()
                         val deltaText = when {
-                            abs(delta) <= 2 -> "On target"
-                            delta > 0 -> "+$delta° above"
-                            else -> "${abs(delta)}° below"
+                            abs(delta) <= 2 -> "On target$trendSuffix"
+                            delta > 0 -> "+$delta° above$trendSuffix"
+                            else -> "${abs(delta)}° below$trendSuffix"
                         }
                         Text(
                             text = deltaText,
@@ -307,23 +337,28 @@ fun StatusHaloDial(
                 }
             }
 
+            val stepDisplay = if (snapshot.scale == com.pitwatch.app.protocol.TempScale.FAHRENHEIT) 5 else 2
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.alpha(if (controlsEnabled) 1f else 0.45f)
             ) {
-                FilledTonalIconButton(
+                Surface(
                     enabled = controlsEnabled,
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onStepSetpoint(-5)
+                        onStepSetpoint(-stepDisplay)
                     },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = PitColors.SurfaceElevated,
-                        contentColor = PitColors.TextPrimary
-                    )
+                    shape = RoundedCornerShape(14.dp),
+                    color = PitColors.SurfaceElevated
                 ) {
-                    Icon(Icons.Rounded.Remove, contentDescription = "Lower Target by 5 degrees")
+                    Text(
+                        text = "-$stepDisplay°",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = PitColors.TextPrimary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
                 }
 
                 Surface(
@@ -352,18 +387,22 @@ fun StatusHaloDial(
                     }
                 }
 
-                FilledTonalIconButton(
+                Surface(
                     enabled = controlsEnabled,
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onStepSetpoint(5)
+                        onStepSetpoint(stepDisplay)
                     },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = PitColors.SurfaceElevated,
-                        contentColor = PitColors.TextPrimary
-                    )
+                    shape = RoundedCornerShape(14.dp),
+                    color = PitColors.SurfaceElevated
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Raise Target by 5 degrees")
+                    Text(
+                        text = "+$stepDisplay°",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = PitColors.TextPrimary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
                 }
             }
 

@@ -18,6 +18,7 @@ import com.pitwatch.app.protocol.ProtocolCommands
 import com.pitwatch.app.protocol.ProtocolConstants
 import com.pitwatch.app.protocol.TransportKind
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,10 +28,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.net.ConnectException
 import java.net.Inet4Address
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -47,11 +52,15 @@ class LanMqttTransport(
         kind: TransportKind,
         stage: ConnectionStage,
         note: String,
-        softApDetected: Boolean
+        softApDetected: Boolean,
+        pinRequired: Boolean
     ) -> Unit,
     private val onWifiAvailable: () -> Unit = {}
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val exceptionHandler = CoroutineExceptionHandler { _, t ->
+        Log.e(TAG, "LAN transport coroutine error", t)
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
     private val nsdManager = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
     private val connectivityManager =
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -120,7 +129,7 @@ class LanMqttTransport(
             }
             if (softApNetwork == network) {
                 softApNetwork = null
-                onStatusChange(currentKind, stage, "SoftAP left", false)
+                onStatusChange(currentKind, stage, "Left EGG Genius direct Wi-Fi", false, false)
             }
         }
     }
@@ -146,13 +155,13 @@ class LanMqttTransport(
         if (!hasInternet && hasSoftApGateway) {
             softApNetwork = network
             if (wifiNetwork == network) wifiNetwork = null
-            onStatusChange(currentKind, stage, "Controller SoftAP detected (192.168.4.1)", true)
+            onStatusChange(currentKind, stage, "Connected to EGG Genius direct Wi-Fi", true, false)
         } else {
             val prevWifi = wifiNetwork
             wifiNetwork = network
             if (softApNetwork == network) {
                 softApNetwork = null
-                onStatusChange(currentKind, stage, "Standard Wi-Fi active", false)
+                onStatusChange(currentKind, stage, "Home Wi-Fi active", false, false)
             }
             if (prevWifi != network && !isActiveOrConnecting) {
                 onWifiAvailable()
@@ -215,7 +224,7 @@ class LanMqttTransport(
         activeDeviceId = deviceId
         currentKind = if (isSoftAp) TransportKind.SOFTAP else TransportKind.LAN
         stage = ConnectionStage.CONNECTING
-        onStatusChange(currentKind, stage, "Connecting MQTT $host:$port...", softApNetwork != null)
+        onStatusChange(currentKind, stage, "Connecting to EGG Genius over Wi-Fi...", softApNetwork != null, false)
 
         connectJob = scope.launch {
             val password = pin?.takeIf { it > 0 }?.toString()
@@ -244,8 +253,9 @@ class LanMqttTransport(
                         onStatusChange(
                             currentKind,
                             ConnectionStage.DISCONNECTED,
-                            err?.message ?: "LAN MQTT disconnected",
-                            softApNetwork != null
+                            err?.let { friendlyWifiError(it) } ?: "Wi-Fi connection lost",
+                            softApNetwork != null,
+                            false
                         )
                     }
                 )
@@ -272,15 +282,20 @@ class LanMqttTransport(
                         throw ioe
                     }
                 }
-                client.subscribe(ProtocolConstants.MQTT_SUBSCRIBE_ALL, qos = 0)
                 mqttClient = client
+                if (!client.isConnected) throw IOException("Connection closed before subscription")
+                client.subscribe(ProtocolConstants.MQTT_SUBSCRIBE_ALL, qos = 0)
+                if (!client.isConnected || mqttClient !== client) {
+                    throw IOException("Connection closed during setup")
+                }
                 stage = ConnectionStage.CONNECTED
                 if (BuildConfig.DEBUG) Log.d(TAG, "MQTT connected to $host:$port")
                 onStatusChange(
                     currentKind,
                     ConnectionStage.CONNECTED,
-                    if (isSoftAp) "SoftAP MQTT connected" else "LAN MQTT ($host)",
-                    softApNetwork != null
+                    if (isSoftAp) "Connected directly to EGG Genius" else "Connected on home Wi-Fi",
+                    softApNetwork != null,
+                    false
                 )
                 if (activeDeviceId > 0) {
                     sendCommand(ProtocolCommands.versions())
@@ -288,21 +303,29 @@ class LanMqttTransport(
                     sendCommand(ProtocolCommands.sync())
                 }
             } catch (ce: CancellationException) {
+                if (mqttClient === client) mqttClient = null
                 withContext(NonCancellable) {
                     runCatching { client.disconnect() }
                 }
                 throw ce
             } catch (t: Throwable) {
+                if (mqttClient === client) mqttClient = null
                 if (BuildConfig.DEBUG) Log.w(TAG, "MQTT connect failed ($host:$port): ${t.message}")
                 withContext(NonCancellable) {
                     runCatching { client.disconnect() }
                 }
                 stage = ConnectionStage.DISCONNECTED
+                val needsPin = t is MqttAuthRejectedException
                 onStatusChange(
                     currentKind,
                     ConnectionStage.DISCONNECTED,
-                    "Wi-Fi connect failed: ${t.message ?: t.javaClass.simpleName}",
-                    softApNetwork != null
+                    if (needsPin) {
+                        "EGG Genius PIN required or didn't match — enter your 4-digit PIN"
+                    } else {
+                        friendlyWifiError(t)
+                    },
+                    softApNetwork != null,
+                    needsPin
                 )
             }
         }
@@ -322,7 +345,7 @@ class LanMqttTransport(
             scope.launch(NonCancellable) { runCatching { old.disconnect() } }
         }
         if (notify) {
-            onStatusChange(currentKind, ConnectionStage.DISCONNECTED, "LAN disconnected", softApNetwork != null)
+            onStatusChange(currentKind, ConnectionStage.DISCONNECTED, "Disconnected", softApNetwork != null, false)
         }
     }
 
@@ -379,7 +402,7 @@ class LanMqttTransport(
 
         override fun onServiceLost(serviceInfo: NsdServiceInfo) {
             val name = serviceInfo.serviceName ?: return
-            _discoveredDevices.value = _discoveredDevices.value.filterNot { it.id == "lan:$name" }
+            _discoveredDevices.update { list -> list.filterNot { it.id == "lan:$name" } }
         }
 
         override fun onDiscoveryStopped(serviceType: String) = Unit
@@ -433,15 +456,25 @@ class LanMqttTransport(
         val numericId = serviceName.filter { it.isDigit() }.toIntOrNull()
         val entry = DiscoveredDevice(
             id = "lan:$serviceName",
-            displayName = if (numericId != null) "Controller #$numericId (Wi-Fi)" else serviceName,
+            displayName = if (numericId != null) "EGG Genius #$numericId (Wi-Fi)" else serviceName,
             transport = TransportKind.LAN,
             lanHost = host,
             lanPort = if (port > 0) port else ProtocolConstants.MQTT_PORT,
             deviceId = numericId
         )
-        val list = _discoveredDevices.value.toMutableList()
-        val idx = list.indexOfFirst { it.id == entry.id }
-        if (idx >= 0) list[idx] = entry else list.add(entry)
-        _discoveredDevices.value = list
+        _discoveredDevices.update { cur ->
+            val list = cur.toMutableList()
+            val idx = list.indexOfFirst { it.id == entry.id }
+            if (idx >= 0) list[idx] = entry else list.add(entry)
+            list
+        }
+    }
+
+    private fun friendlyWifiError(t: Throwable): String = when (t) {
+        is MqttAuthRejectedException -> "EGG Genius PIN required or didn't match — enter your 4-digit PIN"
+        is SocketTimeoutException -> "Could not reach EGG Genius on Wi-Fi (timed out)"
+        is ConnectException -> "EGG Genius didn't respond — check power and Wi-Fi"
+        is UnknownHostException -> "Could not find EGG Genius on Wi-Fi"
+        else -> "Wi-Fi connection couldn't start — check that your phone is on the same network"
     }
 }

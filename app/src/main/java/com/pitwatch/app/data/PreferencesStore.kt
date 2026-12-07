@@ -47,10 +47,8 @@ class PreferencesStore(private val context: Context) {
             val rawAction = p[stringPreferencesKey("probe_action$suffix")]
             val action = if (rawAction != null) {
                 MeatAlarmAction.fromWire(rawAction)
-            } else if (defaultEnabled) {
-                MeatAlarmAction.ON
             } else {
-                MeatAlarmAction.OFF
+                MeatAlarmAction.ON
             }
             return ProbeAlarmConfig(
                 probeIndex = idx,
@@ -78,7 +76,7 @@ class PreferencesStore(private val context: Context) {
             watchdogTimeoutSec = p[KEY_WATCHDOG_TIMEOUT_SEC] ?: 60,
             overrideSilentMode = p[KEY_OVERRIDE_SILENT] ?: true,
             alarmSoundUri = p[KEY_ALARM_URI],
-            alarmSoundTitle = p[KEY_ALARM_TITLE] ?: "System Default Alarm",
+            alarmSoundTitle = p[KEY_ALARM_TITLE] ?: "Default Alarm",
             probes = listOf(
                 readProbe(1, ProbeAlarmConfig.defaultLabel(1), true),
                 readProbe(2, ProbeAlarmConfig.defaultLabel(2), false),

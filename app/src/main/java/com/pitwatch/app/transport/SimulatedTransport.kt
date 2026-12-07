@@ -17,9 +17,9 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
- * Deterministic-yet-organic Kamado smoker physics simulator emitting genuine protocol events
+ * Deterministic-yet-organic Big Green Egg / EGG Genius physics simulator emitting genuine protocol events
  * (`temps`, `set_temp`, `open_pit`, `opened`/`closed`, `meat_alarm`, etc.) so graphing,
- * alarms, Ramp Mode, and Cook Logs can be tested cleanly off-hardware.
+ * alarms, Auto Slow-Down, and Cook Logs can be tested cleanly off-hardware.
  */
 class SimulatedTransport(
     private val onEvent: (ControllerEvent) -> Unit
@@ -41,7 +41,7 @@ class SimulatedTransport(
     private var cookId = 884201
     private var tickSec = (System.currentTimeMillis() / 1000L).toInt()
     private var localAccess = LocalAccessMode.AUTHENTICATED
-    private var deviceName = "Kamado Sim #376356"
+    private var deviceName = "Demo EGG"
 
     private val meatAlarmAction = Array(3) { MeatAlarmAction.OFF }
     private val meatDoneWire = IntArray(3) { TemperatureUnits.fahrenheitToWire(203) }
@@ -52,6 +52,15 @@ class SimulatedTransport(
 
     fun start() {
         if (simJob?.isActive == true) return
+        setTempF = 225.0
+        pitTempF = 218.0
+        meat1F = 148.0
+        meat2F = 142.0
+        meat3F = Double.NaN
+        blowerPct = 28.0
+        lidOpen = false
+        lidOpenedRemainingTicks = 0
+        packetDropRemainingTicks = 0
         tickSec = (System.currentTimeMillis() / 1000L).toInt()
         onEvent(
             ControllerEvent.DeviceIdentity(

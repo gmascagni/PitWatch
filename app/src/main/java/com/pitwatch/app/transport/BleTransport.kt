@@ -28,6 +28,7 @@ import com.pitwatch.app.protocol.ProtocolCodec
 import com.pitwatch.app.protocol.ProtocolCommands
 import com.pitwatch.app.protocol.ProtocolConstants
 import com.pitwatch.app.protocol.TransportKind
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -56,7 +58,10 @@ class BleTransport(
     private val onEvent: (ControllerEvent) -> Unit,
     private val onStatusChange: (stage: ConnectionStage, note: String, rssi: Int?, pinRequired: Boolean) -> Unit
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val exceptionHandler = CoroutineExceptionHandler { _, t ->
+        Log.e(TAG, "BLE coroutine error", t)
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
     private val bluetoothManager = context.getSystemService(BluetoothManager::class.java)
     private val bluetoothAdapter: BluetoothAdapter? get() = bluetoothManager?.adapter
 
@@ -71,6 +76,7 @@ class BleTransport(
 
     private var scanner: BluetoothLeScanner? = null
     private var scanJob: Job? = null
+    private var connectTimeoutJob: Job? = null
     private var mtuTimeoutJob: Job? = null
     private var handshakeJob: Job? = null
     private var pinAuthRetryJob: Job? = null
@@ -96,6 +102,9 @@ class BleTransport(
     private var triedPinAuth: Boolean = false
 
     @Volatile
+    private var pinAttemptSentAtMs: Long = 0L
+
+    @Volatile
     private var pinRequiredNote: String? = null
 
     @Volatile
@@ -113,6 +122,7 @@ class BleTransport(
         const val MTU_DISCOVERY_FALLBACK_MS = 2_500L
         const val HANDSHAKE_RETRY_MS = 2_500L
         const val PIN_AUTH_RETRY_MS = 3_500L
+        const val CONNECT_TIMEOUT_MS = 15_000L
         const val HANDSHAKE_TIMEOUT_MS = 25_000L
         const val BLE_STALL_TIMEOUT_MS = 35_000L
     }
@@ -149,6 +159,7 @@ class BleTransport(
         }
 
         stopScan()
+        _discoveredDevices.value = emptyList()
         val leScanner = adapter.bluetoothLeScanner ?: return
         scanner = leScanner
         val filter = ScanFilter.Builder()
@@ -162,7 +173,7 @@ class BleTransport(
             leScanner.startScan(listOf(filter), settings, scanCallback)
             if (stage == ConnectionStage.DISCONNECTED) {
                 stage = ConnectionStage.SCANNING
-                onStatusChange(ConnectionStage.SCANNING, "Searching for nearby Bluetooth controllers...", null, false)
+                onStatusChange(ConnectionStage.SCANNING, "Searching for nearby EGG Genius units...", null, false)
             }
             scanJob = scope.launch {
                 delay(durationMs)
@@ -194,6 +205,7 @@ class BleTransport(
         pendingPin = pin
         authenticated = false
         triedPinAuth = false
+        pinAttemptSentAtMs = 0L
         pinRequiredNote = null
         synced = false
         lastRxElapsedMs = 0L
@@ -210,7 +222,25 @@ class BleTransport(
         stage = ConnectionStage.CONNECTING
         if (BuildConfig.DEBUG) Log.d(TAG, "Connecting GATT to $address (hasPin=${pin != null && pin > 1})")
         onStatusChange(ConnectionStage.CONNECTING, "Connecting via Bluetooth...", null, false)
-        gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        val connectedGatt = runCatching {
+            device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        }.getOrNull()
+        if (connectedGatt == null) {
+            stage = ConnectionStage.DISCONNECTED
+            onStatusChange(ConnectionStage.DISCONNECTED, "Couldn't start Bluetooth connection — try again", null, false)
+            return
+        }
+        gatt = connectedGatt
+        connectTimeoutJob = scope.launch {
+            delay(CONNECT_TIMEOUT_MS)
+            if (gatt === connectedGatt && stage == ConnectionStage.CONNECTING && !servicesDiscoveryStarted.get()) {
+                disconnectInternal(
+                    notify = true,
+                    reasonNote = "Bluetooth connection timed out — check EGG Genius is powered on and nearby",
+                    immediateClose = true
+                )
+            }
+        }
     }
 
     fun disconnect(reasonNote: String? = null) {
@@ -222,6 +252,8 @@ class BleTransport(
         reasonNote: String?,
         immediateClose: Boolean = false
     ) {
+        connectTimeoutJob?.cancel()
+        connectTimeoutJob = null
         mtuTimeoutJob?.cancel()
         mtuTimeoutJob = null
         handshakeJob?.cancel()
@@ -232,6 +264,7 @@ class BleTransport(
         keepAliveJob = null
         authenticated = false
         triedPinAuth = false
+        pinAttemptSentAtMs = 0L
         synced = false
         lastRxElapsedMs = 0L
         servicesDiscoveryStarted.set(false)
@@ -296,11 +329,13 @@ class BleTransport(
         if (!hasBlePermissions()) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             repeat(3) { attempt ->
-                val status = activeGatt.writeCharacteristic(
-                    characteristic,
-                    chunk,
-                    BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                )
+                val status = runCatching {
+                    activeGatt.writeCharacteristic(
+                        characteristic,
+                        chunk,
+                        BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    )
+                }.getOrDefault(-1)
                 if (status == BluetoothStatusCodes.SUCCESS) return true
                 if (BuildConfig.DEBUG) Log.w(TAG, "writeCharacteristic failed status=$status attempt=$attempt")
                 if (status != BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY || attempt == 2) {
@@ -312,10 +347,13 @@ class BleTransport(
         } else {
             @Suppress("DEPRECATION")
             repeat(3) { attempt ->
-                characteristic.value = chunk
-                characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                @Suppress("DEPRECATION")
-                if (activeGatt.writeCharacteristic(characteristic)) return true
+                val ok = runCatching {
+                    characteristic.value = chunk
+                    characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    @Suppress("DEPRECATION")
+                    activeGatt.writeCharacteristic(characteristic)
+                }.getOrDefault(false)
+                if (ok) return true
                 if (attempt < 2) delay(15L)
             }
             return false
@@ -329,25 +367,27 @@ class BleTransport(
             val numericId = name.trim().toIntOrNull()
             val entry = DiscoveredDevice(
                 id = "ble:${dev.address}",
-                displayName = if (numericId != null) "Controller #$numericId" else name,
+                displayName = if (numericId != null) "EGG Genius #$numericId" else name,
                 transport = TransportKind.BLE,
                 bleAddress = dev.address,
                 deviceId = numericId,
                 rssi = result.rssi
             )
-            val current = _discoveredDevices.value.toMutableList()
-            val existingIdx = current.indexOfFirst { it.bleAddress == dev.address }
-            if (existingIdx >= 0) {
-                current[existingIdx] = entry
-            } else {
-                current.add(entry)
+            _discoveredDevices.update { cur ->
+                val current = cur.toMutableList()
+                val existingIdx = current.indexOfFirst { it.bleAddress == dev.address }
+                if (existingIdx >= 0) {
+                    current[existingIdx] = entry
+                } else {
+                    current.add(entry)
+                }
+                current
             }
-            _discoveredDevices.value = current
         }
 
         override fun onScanFailed(errorCode: Int) {
             stage = ConnectionStage.DISCONNECTED
-            onStatusChange(ConnectionStage.DISCONNECTED, "Bluetooth scan error ($errorCode)", null, false)
+            onStatusChange(ConnectionStage.DISCONNECTED, "Could not scan Bluetooth — check Bluetooth is turned on", null, false)
         }
     }
 
@@ -359,7 +399,9 @@ class BleTransport(
             }
             if (BuildConfig.DEBUG) Log.d(TAG, "onConnectionStateChange status=$status newState=$newState")
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                onStatusChange(ConnectionStage.CONNECTING, "Bluetooth connected, negotiating...", null, false)
+                connectTimeoutJob?.cancel()
+                connectTimeoutJob = null
+                onStatusChange(ConnectionStage.CONNECTING, "Connected via Bluetooth, setting up...", null, false)
                 val mtuRequested = runCatching {
                     g.requestMtu(ProtocolConstants.BLE_REQUEST_MTU)
                 }.getOrDefault(false)
@@ -380,7 +422,7 @@ class BleTransport(
             } else {
                 val note = when {
                     pinRequiredNote != null -> pinRequiredNote
-                    status == 133 -> "Bluetooth connection error (status 133) — tap Connect to retry"
+                    status == 133 -> "Couldn't connect over Bluetooth — tap Connect to try again"
                     else -> null
                 }
                 disconnectInternal(
@@ -398,7 +440,7 @@ class BleTransport(
             currentMtu = if (status == BluetoothGatt.GATT_SUCCESS) mtu else ProtocolConstants.BLE_DEFAULT_MTU
             if (BuildConfig.DEBUG) Log.d(TAG, "onMtuChanged mtu=$currentMtu status=$status")
             if (servicesDiscoveryStarted.compareAndSet(false, true)) {
-                onStatusChange(ConnectionStage.CONNECTING, "Discovering smoker services...", null, false)
+                onStatusChange(ConnectionStage.CONNECTING, "Checking EGG Genius features...", null, false)
                 runCatching { g.discoverServices() }
             }
         }
@@ -407,7 +449,7 @@ class BleTransport(
             if (g !== gatt) return
             if (BuildConfig.DEBUG) Log.d(TAG, "onServicesDiscovered status=$status services=${g.services.size}")
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                disconnectInternal(notify = true, reasonNote = "Service discovery failed ($status)")
+                disconnectInternal(notify = true, reasonNote = "Couldn't finish Bluetooth setup — try connecting again")
                 return
             }
 
@@ -432,7 +474,7 @@ class BleTransport(
 
             if (BuildConfig.DEBUG) Log.d(TAG, "Matched rxWrite=${rxWriteChar?.uuid} txNotify=${txChars.map { it.uuid }}")
             if (rxWriteChar == null || txChars.isEmpty()) {
-                disconnectInternal(notify = true, reasonNote = "Unsupported GATT profile")
+                disconnectInternal(notify = true, reasonNote = "This doesn't look like a supported EGG Genius")
                 return
             }
 
@@ -450,7 +492,7 @@ class BleTransport(
             if (g !== gatt) return
             if (BuildConfig.DEBUG) Log.d(TAG, "onDescriptorWrite char=${descriptor.characteristic.uuid} status=$status")
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                disconnectInternal(notify = true, reasonNote = "Notification setup failed ($status)")
+                disconnectInternal(notify = true, reasonNote = "Couldn't turn on live Bluetooth updates — tap Connect to try again")
                 return
             }
             enableNextNotification(g)
@@ -481,7 +523,7 @@ class BleTransport(
         override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) {
             if (g !== gatt) return
             if (status == BluetoothGatt.GATT_SUCCESS) {
-                val note = if (synced) "Bluetooth Live" else stage.label
+                val note = if (synced) "Connected via Bluetooth" else stage.label
                 onStatusChange(stage, note, rssi, false)
             }
         }
@@ -491,27 +533,29 @@ class BleTransport(
         val next = synchronized(cccdLock) { cccdWriteQueue.removeFirstOrNull() }
         if (next == null) {
             stage = ConnectionStage.AUTHENTICATING
-            onStatusChange(ConnectionStage.AUTHENTICATING, "Authenticating controller...", null, false)
+            onStatusChange(ConnectionStage.AUTHENTICATING, "Checking your EGG Genius...", null, false)
             startHandshake()
             return
         }
-        g.setCharacteristicNotification(next, true)
+        runCatching { g.setCharacteristicNotification(next, true) }
         val descriptor = next.getDescriptor(ProtocolConstants.UUID_DESCRIPTOR_CCCD)
         if (descriptor == null) {
             enableNextNotification(g)
             return
         }
-        val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            g.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothStatusCodes.SUCCESS
-        } else {
-            @Suppress("DEPRECATION")
-            run {
-                descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                g.writeDescriptor(descriptor)
+        val started = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                g.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothStatusCodes.SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                run {
+                    descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    g.writeDescriptor(descriptor)
+                }
             }
-        }
+        }.getOrDefault(false)
         if (!started) {
-            disconnectInternal(notify = true, reasonNote = "Failed to subscribe to controller notifications")
+            disconnectInternal(notify = true, reasonNote = "Couldn't turn on live Bluetooth updates")
         }
     }
 
@@ -530,7 +574,7 @@ class BleTransport(
             if (!synced && pinRequiredNote == null && gatt != null && isActive) {
                 disconnectInternal(
                     notify = true,
-                    reasonNote = "Smoker handshake timed out — verify controller is powered on"
+                    reasonNote = "EGG Genius took too long to answer — check that it's powered on"
                 )
             }
         }
@@ -547,7 +591,7 @@ class BleTransport(
                     if (BuildConfig.DEBUG) Log.w(TAG, "BLE RX/pong stalled (>35s); forcing reconnect")
                     disconnectInternal(
                         notify = true,
-                        reasonNote = "Bluetooth link stalled — reconnecting...",
+                        reasonNote = "Bluetooth connection paused — reconnecting...",
                         immediateClose = false
                     )
                     break
@@ -607,7 +651,7 @@ class BleTransport(
                             pendingPin = event.pin
                             if (!authenticated) {
                                 authenticated = true
-                                onStatusChange(ConnectionStage.AUTHENTICATING, "Authenticated, syncing smoker...", null, false)
+                                onStatusChange(ConnectionStage.AUTHENTICATING, "Connected, loading cook details...", null, false)
                                 scope.launch {
                                     sendCommand(ProtocolCommands.versions())
                                     delay(120)
@@ -626,7 +670,7 @@ class BleTransport(
                             pendingPin = chosenPin
                             triedPinAuth = true
                             if (BuildConfig.DEBUG) Log.d(TAG, "Controller unpaired (pin=0); pairing with new 4-digit PIN")
-                            onStatusChange(ConnectionStage.AUTHENTICATING, "Pairing with smoker...", null, false)
+                            onStatusChange(ConnectionStage.AUTHENTICATING, "Pairing with EGG Genius...", null, false)
                             scope.launch {
                                 sendCommand(ProtocolCommands.authWithPin(chosenPin))
                             }
@@ -635,8 +679,9 @@ class BleTransport(
                             val pin = pendingPin
                             if (pin != null && pin > 1 && !triedPinAuth) {
                                 triedPinAuth = true
+                                pinAttemptSentAtMs = SystemClock.elapsedRealtime()
                                 if (BuildConfig.DEBUG) Log.d(TAG, "Controller requested PIN (pin=1); sending provided PIN")
-                                onStatusChange(ConnectionStage.AUTHENTICATING, "Verifying 4-digit PIN...", null, false)
+                                onStatusChange(ConnectionStage.AUTHENTICATING, "Checking your 4-digit PIN...", null, false)
                                 pinAuthRetryJob?.cancel()
                                 pinAuthRetryJob = scope.launch {
                                     delay(50L)
@@ -646,13 +691,15 @@ class BleTransport(
                                         delay(PIN_AUTH_RETRY_MS)
                                     }
                                 }
+                            } else if (triedPinAuth && (SystemClock.elapsedRealtime() - pinAttemptSentAtMs) < PIN_AUTH_RETRY_MS) {
+                                // Ignore buffered pin=1 notifications while PIN check is still in flight
                             } else {
                                 pinAuthRetryJob?.cancel()
                                 pinAuthRetryJob = null
                                 val msg = if (triedPinAuth) {
-                                    "Controller PIN rejected — check 4-digit PIN or reset controller pairing"
+                                    "That 4-digit PIN didn't match — check it and try again"
                                 } else {
-                                    "Controller 4-digit PIN required — enter PIN or put controller in pairing mode"
+                                    "Enter the 4-digit PIN on your EGG Genius (or hold Connect on the unit to pair)"
                                 }
                                 pinRequiredNote = msg
                                 if (BuildConfig.DEBUG) Log.w(TAG, "Auth requires 4-digit PIN (tried=$triedPinAuth)")
@@ -675,7 +722,7 @@ class BleTransport(
                         synced = true
                         lastRxElapsedMs = SystemClock.elapsedRealtime()
                         stage = ConnectionStage.CONNECTED
-                        onStatusChange(ConnectionStage.CONNECTED, "Bluetooth Live", null, false)
+                        onStatusChange(ConnectionStage.CONNECTED, "Connected via Bluetooth", null, false)
                     }
                 }
                 ControllerEvent.Ping -> {

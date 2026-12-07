@@ -143,22 +143,16 @@ class AlarmAudioPlayer(private val context: Context) {
     @Synchronized
     fun stop() {
         isPlaying = false
-        runCatching {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        }
+        runCatching { mediaPlayer?.stop() }
+        runCatching { mediaPlayer?.release() }
         mediaPlayer = null
 
-        runCatching {
-            toneGenerator?.stopTone()
-            toneGenerator?.release()
-        }
+        runCatching { toneGenerator?.stopTone() }
+        runCatching { toneGenerator?.release() }
         toneGenerator = null
 
-        runCatching {
-            approachToneGenerator?.stopTone()
-            approachToneGenerator?.release()
-        }
+        runCatching { approachToneGenerator?.stopTone() }
+        runCatching { approachToneGenerator?.release() }
         approachToneGenerator = null
 
         runCatching { vibrator?.cancel() }

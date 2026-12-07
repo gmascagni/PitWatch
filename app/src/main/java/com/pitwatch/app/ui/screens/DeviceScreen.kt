@@ -181,8 +181,8 @@ fun DeviceScreen(
                                 }
                                 val statusText = when {
                                     isConnected -> {
-                                        val rssiNote = snap.rssi?.let { " • $it dBm" }.orEmpty()
-                                        "Connected via ${snap.activeTransport.label}$rssiNote"
+                                        val sigNote = snap.rssi?.let { " • ${signalStrengthWord(it)} signal" }.orEmpty()
+                                        "Connected via ${snap.activeTransport.label}$sigNote"
                                     }
                                     isBusy -> snap.statusNote.ifBlank { snap.connectionStage.label }
                                     snap.statusNote.isNotBlank() &&
@@ -269,7 +269,7 @@ fun DeviceScreen(
                     }
                     PitCard(
                         radius = 18.dp,
-                        containerColor = Color(0xFF231C11),
+                        containerColor = PitColors.AmberHighlightBg,
                         borderColor = PitColors.Amber,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -277,13 +277,13 @@ fun DeviceScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Rounded.Key, contentDescription = null, tint = PitColors.Amber)
                                 Text(
-                                    text = "4-Digit Controller PIN Required",
+                                    text = "4-Digit PIN Required",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = PitColors.Amber
                                 )
                             }
                             Text(
-                                text = "This controller is already paired to a 4-digit PIN (from the stock app). Enter that PIN below, or unpair/reset Bluetooth pairing on the controller (hold its button until it enters pairing mode) and tap Connect again.",
+                                text = "Your EGG Genius needs its 4-digit PIN to pair. Enter it below, or hold the button on your EGG Genius until its light flashes to enter pairing mode and tap Connect.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = PitColors.TextPrimary
                             )
@@ -332,7 +332,7 @@ fun DeviceScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Find My Smoker", style = MaterialTheme.typography.titleMedium, color = PitColors.TextPrimary)
+                                Text("Find My EGG Genius", style = MaterialTheme.typography.titleMedium, color = PitColors.TextPrimary)
                                 Text("Searches nearby Bluetooth and home Wi-Fi", style = MaterialTheme.typography.labelSmall, color = PitColors.TextSecondary)
                             }
                             Button(
@@ -358,9 +358,9 @@ fun DeviceScreen(
                         if (state.discoveredDevices.isEmpty()) {
                             Text(
                                 text = if (snap.isDiscovering) {
-                                    "Looking for nearby powered-on smokers..."
+                                    "Looking for nearby EGG Genius units..."
                                 } else {
-                                    "Make sure your controller is powered on, then tap Search."
+                                    "Make sure your EGG Genius is powered on, then tap Search."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = PitColors.TextSecondary
@@ -379,9 +379,9 @@ fun DeviceScreen(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(dev.displayName, fontWeight = FontWeight.SemiBold, color = PitColors.TextPrimary)
-                                            val rssiPart = dev.rssi?.let { " • $it dBm" }.orEmpty()
+                                            val sigPart = dev.rssi?.let { " • ${signalStrengthWord(it)} signal" }.orEmpty()
                                             Text(
-                                                text = dev.transport.label + rssiPart,
+                                                text = dev.transport.label + sigPart,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = PitColors.TextSecondary
                                             )
@@ -449,7 +449,7 @@ fun DeviceScreen(
                                 Icon(Icons.Rounded.WifiFind, contentDescription = null, tint = PitColors.Amber)
                                 Column {
                                     Text("Home Wi-Fi Setup", style = MaterialTheme.typography.titleMedium, color = PitColors.TextPrimary)
-                                    Text("Connect your smoker to your home network", style = MaterialTheme.typography.labelSmall, color = PitColors.TextSecondary)
+                                    Text("Connect your EGG Genius to your home network", style = MaterialTheme.typography.labelSmall, color = PitColors.TextSecondary)
                                 }
                             }
                             Icon(
@@ -463,16 +463,15 @@ fun DeviceScreen(
                             val canControlHardware = isConnected && snap.activeTransport != TransportKind.SIMULATOR
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (snap.wifiConnected) {
-                                    val wifiRssiStr = snap.wifiRssi?.let { " ($it dBm)" }.orEmpty()
-                                    val ipStr = snap.controllerIp?.let { " • IP $it" }.orEmpty()
+                                    val sigStr = snap.wifiRssi?.let { " • ${signalStrengthWord(it)} signal" }.orEmpty()
                                     Text(
-                                        text = "Smoker Wi-Fi: Connected$wifiRssiStr$ipStr",
+                                        text = "EGG Genius Wi-Fi: Connected$sigStr",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = PitColors.PitOk
                                     )
                                 } else if (snap.wifiErrorCode != null && snap.wifiErrorCode != 0) {
                                     Text(
-                                        text = "Wi-Fi connection issue (code ${snap.wifiErrorCode}) — verify 2.4 GHz SSID & password",
+                                        text = "Couldn't join that Wi-Fi — double-check it's a 2.4 GHz network & password",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = PitColors.CriticalRed
                                     )
@@ -480,7 +479,7 @@ fun DeviceScreen(
 
                                 if (!canControlHardware) {
                                     Text(
-                                        text = "Connect to your smoker via Bluetooth first to scan nearby 2.4 GHz Wi-Fi networks.",
+                                        text = "Connect via Bluetooth first to scan nearby 2.4 GHz Wi-Fi networks.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = PitColors.Amber
                                     )
@@ -552,7 +551,7 @@ fun DeviceScreen(
                                                                 color = PitColors.TextPrimary
                                                             )
                                                             Text(
-                                                                text = "$signalLabel signal (${ap.rssi} dBm)",
+                                                                text = "$signalLabel signal",
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 color = PitColors.TextSecondary
                                                             )
@@ -614,7 +613,7 @@ fun DeviceScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("Save Wi-Fi to Smoker")
+                                    Text("Save Wi-Fi to EGG Genius")
                                 }
                             }
                         }
@@ -743,14 +742,24 @@ fun DeviceScreen(
                                     }
                                 }
 
-                                val accessLabel = snap.localAccessMode?.wireValue ?: "unknown (waiting on controller)"
-                                Text("Local Access ($accessLabel)", style = MaterialTheme.typography.labelMedium, color = PitColors.TextSecondary)
+                                val accessLabel = when (snap.localAccessMode) {
+                                    LocalAccessMode.OPEN -> "Open on Wi-Fi"
+                                    LocalAccessMode.AUTHENTICATED -> "PIN Protected"
+                                    LocalAccessMode.NONE -> "Off"
+                                    null -> "Waiting on EGG Genius"
+                                }
+                                Text("Local Wi-Fi Sharing ($accessLabel)", style = MaterialTheme.typography.labelMedium, color = PitColors.TextSecondary)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     LocalAccessMode.entries.forEach { mode ->
+                                        val label = when (mode) {
+                                            LocalAccessMode.NONE -> "Off"
+                                            LocalAccessMode.AUTHENTICATED -> "PIN Required"
+                                            LocalAccessMode.OPEN -> "Open"
+                                        }
                                         FilterChip(
                                             selected = snap.localAccessMode == mode,
                                             onClick = { viewModel.setLocalAccess(mode) },
-                                            label = { Text(mode.wireValue) }
+                                            label = { Text(label) }
                                         )
                                     }
                                 }
@@ -761,4 +770,11 @@ fun DeviceScreen(
             }
         }
     }
+}
+
+private fun signalStrengthWord(rssi: Int): String = when {
+    rssi >= -60 -> "Strong"
+    rssi >= -72 -> "Good"
+    rssi >= -82 -> "Fair"
+    else -> "Weak"
 }

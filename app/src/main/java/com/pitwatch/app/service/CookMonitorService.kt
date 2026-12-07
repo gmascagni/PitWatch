@@ -28,6 +28,7 @@ import com.pitwatch.app.widget.PitWatchWidgetProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -54,6 +55,12 @@ class CookMonitorService : LifecycleService() {
 
     @Volatile
     private var hasActiveCook: Boolean = false
+
+    @Volatile
+    private var lastIsRamping: Boolean = false
+
+    @Volatile
+    private var lastRampedTargetWire: Int? = null
 
     private var lastLiveNotifKey: String = ""
     private var lastLiveUrgentKey: String = ""
@@ -137,16 +144,18 @@ class CookMonitorService : LifecycleService() {
                     ControllerEvent.PitAlarmTriggered -> {
                         app.alarmEngine.pushHardwareAlert(
                             key = "hw_pit_alarm",
-                            title = "Controller Pit Alarm",
-                            message = "Hardware pit alarm triggered on controller."
+                            title = "EGG Genius Pit Alert",
+                            message = "Your EGG Genius pit temperature alarm went off."
                         )
                         syncAlarmPresentation()
                     }
                     is ControllerEvent.MeatAlarmTriggered -> {
+                        val probeLabel = latestSettings.probeConfig(event.sensor)?.label
+                            ?: "Probe ${event.sensor}"
                         app.alarmEngine.pushHardwareAlert(
                             key = "hw_meat_alarm_${event.sensor}",
-                            title = "Controller Meat ${event.sensor} Alarm",
-                            message = "Hardware probe ${event.sensor} alarm triggered on controller.",
+                            title = "$probeLabel Target Reached",
+                            message = "Your EGG Genius signaled that $probeLabel is ready.",
                             probeIndex = event.sensor
                         )
                         syncAlarmPresentation()
@@ -156,8 +165,10 @@ class CookMonitorService : LifecycleService() {
             }
         }
 
-        // 1-second evaluation ticker
+        // 1-second evaluation ticker (load initial saved settings before first evaluation)
         lifecycleScope.launch {
+            latestSettings = runCatching { app.preferencesStore.alarmSettings.first() }.getOrDefault(latestSettings)
+            latestRamp = runCatching { app.preferencesStore.rampConfig.first() }.getOrDefault(latestRamp)
             while (isActive) {
                 delay(1_000L)
                 val snap = app.transportManager.snapshot.value
@@ -167,7 +178,14 @@ class CookMonitorService : LifecycleService() {
                     app.alarmEngine.pushRestCompleteAlert(rest.label)
                     launch { app.preferencesStore.clearRestTimer() }
                 }
-                app.alarmEngine.evaluateFiltered(snap, latestSettings, snap.scale, hasActiveCook)
+                app.alarmEngine.evaluateFiltered(
+                    snap,
+                    latestSettings,
+                    snap.scale,
+                    hasActiveCook,
+                    isRamping = lastIsRamping,
+                    effectivePitTargetWire = lastRampedTargetWire
+                )
                 syncAlarmPresentation()
             }
         }
@@ -201,7 +219,14 @@ class CookMonitorService : LifecycleService() {
             }
             ACTION_WATCHDOG_TICK -> {
                 val snap = app.transportManager.snapshot.value
-                app.alarmEngine.evaluateFiltered(snap, latestSettings, snap.scale, hasActiveCook)
+                app.alarmEngine.evaluateFiltered(
+                    snap,
+                    latestSettings,
+                    snap.scale,
+                    hasActiveCook,
+                    isRamping = lastIsRamping,
+                    effectivePitTargetWire = lastRampedTargetWire
+                )
                 syncAlarmPresentation()
                 scheduleNextDozeWatchdog()
             }
@@ -240,12 +265,20 @@ class CookMonitorService : LifecycleService() {
         cancelDozeWatchdog()
         releaseWakeLock()
         app._isDozeProtectionActive.value = false
+        PitWatchWidgetProvider.updateAll(
+            this,
+            app.transportManager.snapshot.value,
+            latestSettings,
+            app.alarmEngine.activeAlarms.value.isNotEmpty()
+        )
         super.onDestroy()
     }
 
     private fun renewWakeLockIfNeeded(snap: ControllerSnapshot) {
+        val hasActiveRest = latestRestTimer.endEpochMs > System.currentTimeMillis()
         val needed = snap.connectionStage == ConnectionStage.CONNECTED ||
             hasActiveCook ||
+            hasActiveRest ||
             app.alarmEngine.activeAlarms.value.isNotEmpty()
         if (needed) {
             runCatching {
@@ -267,9 +300,6 @@ class CookMonitorService : LifecycleService() {
         alarmCfg: AlarmSettings,
         rampCfg: RampModeConfig
     ) {
-        app.alarmEngine.evaluateFiltered(snap, alarmCfg, snap.scale, hasActiveCook)
-        syncAlarmPresentation()
-
         if (rampCfg.enabled) {
             app.rampModeController.ensureBasePitTarget(snap.setTempWire)
             val probeCfg = alarmCfg.probeConfig(rampCfg.controlProbeIndex)
@@ -281,13 +311,27 @@ class CookMonitorService : LifecycleService() {
                 meatTargetWire = targetWire,
                 minSetpointWire = snap.minSetTempWire
             )
+            lastIsRamping = result.isRamping
+            lastRampedTargetWire = result.computedPitTargetWire ?: snap.setTempWire
             if (result.shouldSendCommand && result.computedPitTargetWire != null) {
                 app.transportManager.sendSetTemp(result.computedPitTargetWire)
                 app.rampModeController.markCommandSent(result.computedPitTargetWire)
             }
         } else {
+            lastIsRamping = false
+            lastRampedTargetWire = null
             app.rampModeController.reset()
         }
+
+        app.alarmEngine.evaluateFiltered(
+            snap,
+            alarmCfg,
+            snap.scale,
+            hasActiveCook,
+            isRamping = lastIsRamping,
+            effectivePitTargetWire = lastRampedTargetWire
+        )
+        syncAlarmPresentation()
     }
 
     private fun syncAlarmPresentation() {
@@ -309,9 +353,8 @@ class CookMonitorService : LifecycleService() {
 
         if (hasCritical && (!app.alarmAudioPlayer.isPlaying || lastAlertSignatureDispatched != signature)) {
             app.alarmAudioPlayer.start(latestSettings.alarmSoundUri, latestSettings.overrideSilentMode)
-        } else if (!hasCritical && lastAlertSignatureDispatched != signature) {
-            app.alarmAudioPlayer.playApproachChime()
         }
+        // Approach alerts play their sound once through CHANNEL_APPROACH_ALERT
 
         if (lastAlertSignatureDispatched != signature) {
             lastAlertSignatureDispatched = signature
@@ -368,11 +411,12 @@ class CookMonitorService : LifecycleService() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setOngoing(isCritical)
             .setAutoCancel(!isCritical)
-            .addAction(0, "Acknowledge", ackPending)
+            .addAction(0, "Silence", ackPending)
             .addAction(0, "Snooze 5m", snoozePending)
 
         if (isCritical) {
             builder.setFullScreenIntent(fullScreenPending, true)
+            builder.setContentIntent(fullScreenPending)
         } else {
             builder.setContentIntent(
                 PendingIntent.getActivity(
@@ -442,12 +486,13 @@ class CookMonitorService : LifecycleService() {
         val pitStr = TemperatureUnits.formatWireTemp(snap.pitWire, snap.scale, true)
         val setStr = TemperatureUnits.formatWireTemp(snap.setTempWire, snap.scale, true)
         val m1Str = TemperatureUnits.formatWireTemp(snap.meat1Wire, snap.scale, true)
+        val p1Label = latestSettings.probeConfig(1)?.label ?: "Probe 1"
         val fanStr = "${snap.blowerPercent}%"
 
         return NotificationCompat.Builder(this, PitWatchApplication.CHANNEL_LIVE_MONITOR)
             .setSmallIcon(R.drawable.ic_stat_pitwatch)
             .setContentTitle("Pit $pitStr (Target $setStr) • Fan $fanStr")
-            .setContentText("Food 1: $m1Str • ${snap.activeTransport.label} • ${if (snap.lidOpen) "Lid Open" else snap.connectionStage.label}")
+            .setContentText("$p1Label: $m1Str • ${snap.activeTransport.label} • ${if (snap.lidOpen) "Lid Open" else snap.connectionStage.label}")
             .setContentIntent(launchIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -456,20 +501,7 @@ class CookMonitorService : LifecycleService() {
     }
 
     private fun scheduleNextDozeWatchdog() {
-        val pi = PendingIntent.getBroadcast(
-            this,
-            201,
-            Intent(this, WatchdogReceiver::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val triggerAt = System.currentTimeMillis() + 120_000L
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
-            } else {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
-            }
-        }
+        scheduleNextWatchdog(this, alarmManager)
     }
 
     private fun cancelDozeWatchdog() {
@@ -492,5 +524,25 @@ class CookMonitorService : LifecycleService() {
         const val ACTION_TRIGGER_TEST_ALARM = "com.pitwatch.app.ACTION_TRIGGER_TEST_ALARM"
         const val ACTION_WATCHDOG_TICK = "com.pitwatch.app.ACTION_WATCHDOG_TICK"
         const val ACTION_STOP_SERVICE = "com.pitwatch.app.ACTION_STOP_SERVICE"
+
+        fun scheduleNextWatchdog(
+            context: Context,
+            alarmManager: AlarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        ) {
+            val pi = PendingIntent.getBroadcast(
+                context,
+                201,
+                Intent(context, WatchdogReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val triggerAt = System.currentTimeMillis() + 120_000L
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                } else {
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                }
+            }
+        }
     }
 }

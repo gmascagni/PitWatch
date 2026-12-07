@@ -9,6 +9,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.pitwatch.app.data.AlarmSettings
 import com.pitwatch.app.data.CookRepository
 import com.pitwatch.app.data.PitWatchDatabase
 import com.pitwatch.app.data.PreferencesStore
@@ -18,6 +19,8 @@ import com.pitwatch.app.service.CookMonitorService
 import com.pitwatch.app.service.RampModeController
 import com.pitwatch.app.transport.ConnectionStage
 import com.pitwatch.app.transport.DualTransportManager
+import com.pitwatch.app.transport.TransportPreference
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,7 +33,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class PitWatchApplication : Application() {
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val exceptionHandler = CoroutineExceptionHandler { _, _ -> }
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + exceptionHandler)
 
     val database by lazy { PitWatchDatabase.getInstance(this) }
     val preferencesStore by lazy { PreferencesStore(this) }
@@ -42,6 +46,9 @@ class PitWatchApplication : Application() {
 
     internal val _isDozeProtectionActive = MutableStateFlow(false)
     val isDozeProtectionActive: StateFlow<Boolean> = _isDozeProtectionActive.asStateFlow()
+
+    private val _latestAlarmSettings = MutableStateFlow(AlarmSettings())
+    val latestAlarmSettings: StateFlow<AlarmSettings> = _latestAlarmSettings.asStateFlow()
 
     override fun onCreate() {
         super.onCreate()
@@ -57,23 +64,43 @@ class PitWatchApplication : Application() {
                 deviceId = saved.deviceId
             )
             transportManager.setDisplayScale(saved.scale)
-            transportManager.setPreference(saved.preference)
+            // Don't silently launch Demo Mode on cold startup
+            val bootPref = if (saved.preference == TransportPreference.SIMULATOR) {
+                TransportPreference.AUTO
+            } else {
+                saved.preference
+            }
+            transportManager.setPreference(bootPref)
         }
 
-        // Automatically arm Doze protection when connected/cooking, and stop on intentional disconnect
+        appScope.launch {
+            preferencesStore.alarmSettings.collect { cfg ->
+                _latestAlarmSettings.value = cfg
+            }
+        }
+
+        // Automatically arm Overnight Guard when connected, cooking, resting, or alerting
         appScope.launch {
             combine(
                 transportManager.snapshot,
                 cookRepository.activeSession,
-                alarmEngine.activeAlarms
-            ) { snap, activeSess, activeAlarms ->
-                Triple(snap.connectionStage, activeSess != null, activeAlarms.isNotEmpty())
+                alarmEngine.activeAlarms,
+                preferencesStore.restTimer
+            ) { snap, activeSess, activeAlarms, restTimer ->
+                val hasRest = restTimer.endEpochMs > System.currentTimeMillis()
+                MonitorServiceDemand(
+                    stage = snap.connectionStage,
+                    shouldRun = snap.connectionStage == ConnectionStage.CONNECTED ||
+                        activeSess != null ||
+                        activeAlarms.isNotEmpty() ||
+                        hasRest
+                )
             }
                 .distinctUntilChanged()
-                .collect { (stage, hasActiveCook, hasActiveAlarm) ->
-                    if (stage == ConnectionStage.CONNECTED || hasActiveCook || hasActiveAlarm) {
+                .collect { demand ->
+                    if (demand.shouldRun) {
                         ensureMonitorServiceRunning()
-                    } else if (stage == ConnectionStage.DISCONNECTED &&
+                    } else if (demand.stage == ConnectionStage.DISCONNECTED &&
                         transportManager.isIntentionalDisconnect
                     ) {
                         stopMonitorService()
@@ -81,6 +108,11 @@ class PitWatchApplication : Application() {
                 }
         }
     }
+
+    private data class MonitorServiceDemand(
+        val stage: ConnectionStage,
+        val shouldRun: Boolean
+    )
 
     fun ensureMonitorServiceRunning() {
         runCatching {
@@ -101,10 +133,10 @@ class PitWatchApplication : Application() {
 
         val liveChannel = NotificationChannel(
             CHANNEL_LIVE_MONITOR,
-            "Live Smoker Telemetry",
+            "Live Cook Status",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Persistent pit temperature, probe readouts, and connection status."
+            description = "Shows your live dome temperature, meat probes, and connection status."
             setShowBadge(false)
         }
 
@@ -112,13 +144,13 @@ class PitWatchApplication : Application() {
 
         val criticalChannel = NotificationChannel(
             CHANNEL_CRITICAL_ALARM,
-            "Critical Pit & Meat Alarms",
+            "Critical Overnight Alarms",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "High-priority Doze-bypass audible alarms for pit excursions, targets, and disconnects."
+            description = "Loud alarms if your fire gets too hot or cold, food is ready, or your EGG Genius loses signal."
             enableVibration(true)
             setBypassDnd(true)
-            // AlarmAudioPlayer manages looping USAGE_ALARM audio directly so Ack stops sound immediately
+            // AlarmAudioPlayer manages looping USAGE_ALARM audio directly so Silence stops sound immediately
             setSound(null, null)
         }
 

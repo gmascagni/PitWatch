@@ -49,7 +49,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -80,10 +79,12 @@ import com.pitwatch.app.ui.HistoricalCookDetail
 import com.pitwatch.app.ui.PitDestination
 import com.pitwatch.app.ui.PitWatchUiState
 import com.pitwatch.app.ui.PitWatchViewModel
+import com.pitwatch.app.ui.components.PitSlider
 import com.pitwatch.app.ui.components.PitWatchChart
 import com.pitwatch.app.ui.theme.PitCard
 import com.pitwatch.app.ui.theme.PitColors
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -92,7 +93,7 @@ import java.util.Locale
 fun GuidesRecipesScreen(
     state: PitWatchUiState,
     viewModel: PitWatchViewModel,
-    onShareCsv: (Uri) -> Unit,
+    onShareFile: (Uri, String) -> Unit,
     onNavigate: (PitDestination) -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -147,7 +148,7 @@ fun GuidesRecipesScreen(
                                 FilterChip(
                                     selected = selectedPreset.id == preset.id,
                                     onClick = { selectedPresetId = preset.id },
-                                    label = { Text(preset.name, maxLines = 1) }
+                                    label = { Text(preset.shortName, maxLines = 1) }
                                 )
                             }
                         }
@@ -222,7 +223,7 @@ fun GuidesRecipesScreen(
                                                 if (session.isRecipeTemplate) {
                                                     Surface(shape = RoundedCornerShape(6.dp), color = PitColors.Ember.copy(alpha = 0.2f)) {
                                                         Text(
-                                                            "RECIPE • ${session.ratingStars}★",
+                                                            "FAVORITE • ${session.ratingStars}★",
                                                             style = MaterialTheme.typography.labelSmall,
                                                             color = PitColors.Ember,
                                                             fontWeight = FontWeight.Bold,
@@ -240,7 +241,7 @@ fun GuidesRecipesScreen(
                                                 "${"%.1f".format(session.weightLbs)} lb"
                                             }
                                             Text(
-                                                text = "${session.cutName} ($weightDisp) • Pit $pitTarget -> M1 $m1Target • ${fmt.format(Date(session.startedAtMs))}",
+                                                text = "${session.cutName} ($weightDisp) • Pit $pitTarget • ${session.meat1Name} $m1Target • ${fmt.format(Date(session.startedAtMs))}",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = PitColors.TextSecondary
                                             )
@@ -280,16 +281,26 @@ fun GuidesRecipesScreen(
                                             Text("Graph")
                                         }
                                         OutlinedButton(onClick = { editingRecipeSession = session }) {
-                                            Icon(Icons.Rounded.Edit, contentDescription = "Edit notes & rating", modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Notes")
                                         }
                                         OutlinedButton(onClick = {
                                             viewModel.toggleGhostOverlay(session)
                                             onNavigate(PitDestination.GRAPH)
                                         }) {
-                                            Icon(Icons.Rounded.Timeline, contentDescription = "Compare as Ghost", modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.Timeline, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Overlay")
                                         }
-                                        OutlinedButton(onClick = { viewModel.exportCsv(session.id, onShareCsv) }) {
-                                            Icon(Icons.Rounded.IosShare, contentDescription = "CSV", modifier = Modifier.size(16.dp))
+                                        OutlinedButton(onClick = {
+                                            viewModel.exportCsv(session.id) { uri ->
+                                                onShareFile(uri, "text/csv")
+                                            }
+                                        }) {
+                                            Icon(Icons.Rounded.IosShare, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Export")
                                         }
                                     }
                                 }
@@ -394,7 +405,11 @@ fun GuidesRecipesScreen(
                 viewModel.closeHistoricalCook()
                 onNavigate(PitDestination.GRAPH)
             },
-            onExportCsv = { viewModel.exportCsv(detail.session.id, onShareCsv) },
+            onExportCsv = {
+                viewModel.exportCsv(detail.session.id) { uri ->
+                    onShareFile(uri, "text/csv")
+                }
+            },
             onRepeat = {
                 viewModel.launchRecipeTemplate(detail.session)
                 viewModel.closeHistoricalCook()
@@ -480,6 +495,9 @@ private fun HistoricalCookDetailDialog(
                         probe1Enabled = true,
                         probe2Enabled = detail.points.any { TemperatureUnits.isValidReading(it.meat2Wire) },
                         probe3Enabled = detail.points.any { TemperatureUnits.isValidReading(it.meat3Wire) },
+                        pitLowWire = sess.pitTargetWire - 200,
+                        pitHighWire = sess.pitTargetWire + 250,
+                        meat1TargetWire = sess.meat1TargetWire,
                         compact = false
                     )
                 }
@@ -520,12 +538,12 @@ private fun HistoricalCookDetailDialog(
                         FilledTonalButton(onClick = onCompareGhost) {
                             Icon(Icons.Rounded.Timeline, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Compare as Ghost")
+                            Text("Overlay on Graph")
                         }
                         OutlinedButton(onClick = onExportCsv) {
                             Icon(Icons.Rounded.IosShare, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Export CSV")
+                            Text("Export Spreadsheet")
                         }
                     }
                 }
@@ -590,7 +608,7 @@ private fun PresetDetailCard(
                 }
                 Surface(shape = RoundedCornerShape(12.dp), color = PitColors.SurfaceElevated) {
                     Text(
-                        text = "~${preset.formatEstimatedDuration(weightLbs)}",
+                        text = preset.formatEstimatedDuration(weightLbs),
                         style = MaterialTheme.typography.titleMedium,
                         color = PitColors.Amber,
                         fontWeight = FontWeight.Bold,
@@ -610,10 +628,11 @@ private fun PresetDetailCard(
                     style = MaterialTheme.typography.titleSmall,
                     color = PitColors.TextPrimary
                 )
-                Slider(
+                PitSlider(
                     value = weightLbs,
                     onValueChange = onWeightChange,
-                    valueRange = preset.minWeightLbs..preset.maxWeightLbs
+                    valueRange = preset.minWeightLbs..preset.maxWeightLbs,
+                    accentColor = PitColors.Ember
                 )
             }
 
@@ -632,10 +651,15 @@ private fun PresetDetailCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    MetricBox("Rest Time", "${preset.restMinutes}m", Modifier.weight(1f))
+                    MetricBox("Rest Time", preset.formatRestDuration(), Modifier.weight(1f))
                     MetricBox("Keep Warm", warmDisp, Modifier.weight(1f))
                 }
             }
+
+            DinnerTimePlannerCard(
+                cookMinutes = preset.estimatedCookMinutes(weightLbs),
+                restMinutes = preset.restMinutes
+            )
 
             Text("Wood Pairings", style = MaterialTheme.typography.labelMedium, color = PitColors.TextSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -666,6 +690,86 @@ private fun PresetDetailCard(
                     Text("Start This Cook")
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DinnerTimePlannerCard(
+    cookMinutes: Int,
+    restMinutes: Int
+) {
+    val context = LocalContext.current
+    val is24h = DateFormat.is24HourFormat(context)
+    var serveHour24 by rememberSaveable { mutableIntStateOf(18) }
+    var serveMin by rememberSaveable { mutableIntStateOf(0) }
+
+    val schedule = remember(serveHour24, serveMin, cookMinutes, restMinutes, is24h) {
+        val serveCal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, serveHour24)
+            set(Calendar.MINUTE, serveMin)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis < System.currentTimeMillis() - 3_600_000L) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+        val pullCal = (serveCal.clone() as Calendar).apply { add(Calendar.MINUTE, -restMinutes) }
+        val meatOnCal = (pullCal.clone() as Calendar).apply { add(Calendar.MINUTE, -cookMinutes) }
+        val lightEggCal = (meatOnCal.clone() as Calendar).apply { add(Calendar.MINUTE, -30) }
+        val fmt = SimpleDateFormat(if (is24h) "EEE HH:mm" else "EEE h:mm a", Locale.US)
+        Triple(fmt.format(lightEggCal.time), fmt.format(meatOnCal.time), fmt.format(pullCal.time))
+    }
+
+    val serveLabel = remember(serveHour24, serveMin, is24h) {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, serveHour24)
+            set(Calendar.MINUTE, serveMin)
+        }
+        SimpleDateFormat(if (is24h) "HH:mm" else "h:mm a", Locale.US).format(cal.time)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = PitColors.SurfaceElevated,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Dinner Time Planner",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = PitColors.TextPrimary
+                )
+                Text(
+                    text = "Eat at $serveLabel",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = PitColors.Amber,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(17 to "5:00 PM", 18 to "6:00 PM", 19 to "7:00 PM", 20 to "8:00 PM").forEach { (hr, lbl) ->
+                    FilterChip(
+                        selected = serveHour24 == hr && serveMin == 0,
+                        onClick = {
+                            serveHour24 = hr
+                            serveMin = 0
+                        },
+                        label = { Text(lbl) }
+                    )
+                }
+            }
+            Text(
+                text = "Light Egg: ${schedule.first}  •  Meat On: ${schedule.second}  •  Pull & Rest: ${schedule.third}",
+                style = MaterialTheme.typography.labelMedium,
+                color = PitColors.TextSecondary
+            )
         }
     }
 }

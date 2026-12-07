@@ -40,6 +40,9 @@ interface PitWatchDao {
     @Query("SELECT * FROM cook_sessions WHERE isRecipeTemplate = 1 ORDER BY startedAtMs DESC")
     fun observeRecipes(): Flow<List<CookSessionEntity>>
 
+    @Query("UPDATE cook_sessions SET meat1Name = :m1, meat2Name = :m2, meat3Name = :m3, meat1TargetWire = :t1, meat2TargetWire = :t2, meat3TargetWire = :t3 WHERE isActive = 1")
+    suspend fun updateActiveSessionProbes(m1: String, m2: String, m3: String, t1: Int, t2: Int, t3: Int)
+
     @Query("DELETE FROM cook_sessions WHERE id = :id")
     suspend fun deleteSession(id: Long)
 

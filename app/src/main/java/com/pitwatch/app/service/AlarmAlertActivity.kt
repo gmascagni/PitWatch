@@ -53,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -144,16 +145,6 @@ class AlarmAlertActivity : ComponentActivity() {
                     app.alarmAudioPlayer.stop()
                     getSystemService(NotificationManager::class.java)
                         ?.cancel(CookMonitorService.NOTIFICATION_ID_ALARM)
-                    if (app.isDozeProtectionActive.value) {
-                        runCatching {
-                            ContextCompat.startForegroundService(
-                                this@AlarmAlertActivity,
-                                Intent(this@AlarmAlertActivity, CookMonitorService::class.java).apply {
-                                    action = CookMonitorService.ACTION_SNOOZE_ALARM
-                                }
-                            )
-                        }
-                    }
                     finish()
                 }
 
@@ -163,18 +154,7 @@ class AlarmAlertActivity : ComponentActivity() {
                     app.alarmAudioPlayer.stop()
                     getSystemService(NotificationManager::class.java)
                         ?.cancel(CookMonitorService.NOTIFICATION_ID_ALARM)
-                    if (app.isDozeProtectionActive.value) {
-                        runCatching {
-                            ContextCompat.startForegroundService(
-                                this@AlarmAlertActivity,
-                                Intent(this@AlarmAlertActivity, CookMonitorService::class.java).apply {
-                                    action = CookMonitorService.ACTION_ACK_ALARM
-                                }
-                            )
-                        }
-                    } else {
-                        app.transportManager.sendAlarmAck()
-                    }
+                    app.transportManager.sendAlarmAck()
                     finish()
                 }
 
@@ -232,7 +212,7 @@ class AlarmAlertActivity : ComponentActivity() {
                         }
 
                         Text(
-                            text = primary?.title ?: "PitWatch Critical Alert",
+                            text = primary?.title ?: "EGG Genius Alert",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White,
@@ -240,11 +220,18 @@ class AlarmAlertActivity : ComponentActivity() {
                         )
 
                         Text(
-                            text = primary?.message ?: "Check smoker controller immediately.",
+                            text = primary?.message ?: "Check your Big Green Egg right away.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = subtitleColor,
                             textAlign = TextAlign.Center
                         )
+
+                        val pitHighlighted = primary?.category == AlarmCategory.PIT_LOW ||
+                            primary?.category == AlarmCategory.PIT_HIGH ||
+                            primary?.category == AlarmCategory.LID_OPEN_EXTENDED
+                        val probeHighlighted = primary?.probeIndex != null ||
+                            primary?.category == AlarmCategory.MEAT_DONE ||
+                            primary?.category == AlarmCategory.MEAT_APPROACH
 
                         Surface(
                             shape = RoundedCornerShape(20.dp),
@@ -254,22 +241,29 @@ class AlarmAlertActivity : ComponentActivity() {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 TempReadoutColumn(
                                     label = "PIT",
                                     value = TemperatureUnits.formatWireTemp(snapshot.pitWire, snapshot.scale, true),
+                                    highlighted = pitHighlighted,
+                                    accent = accentColor,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TempReadoutColumn(
-                                    label = "SET",
+                                    label = "TARGET",
                                     value = TemperatureUnits.formatWireTemp(snapshot.setTempWire, snapshot.scale, true),
+                                    highlighted = false,
+                                    accent = accentColor,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TempReadoutColumn(
                                     label = probeName,
                                     value = TemperatureUnits.formatWireTemp(probeWire, snapshot.scale, true),
+                                    highlighted = probeHighlighted,
+                                    accent = accentColor,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -318,14 +312,22 @@ private fun SlideToSilenceButton(
     val density = LocalDensity.current
     val thumbSizePx = with(density) { thumbSizeDp.toPx() }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+    var triggered by remember { mutableStateOf(false) }
+
+    fun confirmOnce() {
+        if (!triggered) {
+            triggered = true
+            onConfirmed()
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 66.dp)
             .semantics {
-                onClick(label = "Acknowledge and silence alarm") {
-                    onConfirmed()
+                onClick(label = "Silence alarm") {
+                    confirmOnce()
                     true
                 }
             }
@@ -383,17 +385,18 @@ private fun SlideToSilenceButton(
                             detectHorizontalDragGestures(
                                 onDragEnd = {
                                     if (dragOffsetPx >= maxDragPx * 0.78f) {
-                                        onConfirmed()
-                                    } else {
+                                        confirmOnce()
+                                    } else if (!triggered) {
                                         dragOffsetPx = 0f
                                     }
                                 },
-                                onDragCancel = { dragOffsetPx = 0f },
+                                onDragCancel = { if (!triggered) dragOffsetPx = 0f },
                                 onHorizontalDrag = { change, dragAmount ->
+                                    if (triggered) return@detectHorizontalDragGestures
                                     change.consume()
                                     dragOffsetPx = (dragOffsetPx + dragAmount).coerceIn(0f, maxDragPx)
                                     if (dragOffsetPx >= maxDragPx * 0.92f) {
-                                        onConfirmed()
+                                        confirmOnce()
                                     }
                                 }
                             )
@@ -417,26 +420,35 @@ private fun SlideToSilenceButton(
 private fun TempReadoutColumn(
     label: String,
     value: String,
+    highlighted: Boolean,
+    accent: Color,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (highlighted) accent.copy(alpha = 0.16f) else Color.Transparent,
+        border = if (highlighted) BorderStroke(1.dp, accent.copy(alpha = 0.7f)) else null,
+        modifier = modifier
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFFCCCCCC),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            maxLines = 1
-        )
+        Column(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (highlighted) Color.White else Color(0xFFCCCCCC),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1
+            )
+        }
     }
 }

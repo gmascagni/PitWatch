@@ -27,8 +27,9 @@ class PitWatchWidgetProvider : AppWidgetProvider() {
     ) {
         val app = context.applicationContext as? PitWatchApplication
         val snap = app?.transportManager?.snapshot?.value ?: ControllerSnapshot()
+        val settings = app?.latestAlarmSettings?.value ?: AlarmSettings()
         val hasAlarm = app?.alarmEngine?.activeAlarms?.value?.isNotEmpty() == true
-        updateWidgets(context, appWidgetManager, appWidgetIds, snap, AlarmSettings(), hasAlarm)
+        updateWidgets(context, appWidgetManager, appWidgetIds, snap, settings, hasAlarm)
     }
 
     companion object {
@@ -57,7 +58,7 @@ class PitWatchWidgetProvider : AppWidgetProvider() {
             hasActiveAlarm: Boolean
         ) {
             val is24h = DateFormat.is24HourFormat(context)
-            val timeFmt = SimpleDateFormat(if (is24h) "HH:mm:ss" else "h:mm:ss a", Locale.US)
+            val timeFmt = SimpleDateFormat(if (is24h) "HH:mm" else "h:mm a", Locale.US)
             val pitStr = TemperatureUnits.formatWireTemp(snapshot.pitWire, snapshot.scale, true)
             val setStr = TemperatureUnits.formatWireTemp(snapshot.setTempWire, snapshot.scale, true)
             val p1Label = alarmSettings.probeConfig(1)?.label ?: "Probe 1"

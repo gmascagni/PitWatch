@@ -141,6 +141,22 @@ class CookRepository(
 
     suspend fun deleteSession(sessionId: Long) = dao.deleteSession(sessionId)
 
+    suspend fun getSessionById(sessionId: Long): CookSessionEntity? = dao.getSessionById(sessionId)
+
+    suspend fun syncActiveSessionProbeMetadata(alarmSettings: AlarmSettings) {
+        val p1 = alarmSettings.probeConfig(1)
+        val p2 = alarmSettings.probeConfig(2)
+        val p3 = alarmSettings.probeConfig(3)
+        dao.updateActiveSessionProbes(
+            m1 = p1?.label ?: "Probe 1",
+            m2 = p2?.label ?: "Probe 2",
+            m3 = p3?.label ?: "Probe 3",
+            t1 = p1?.targetWire ?: TemperatureUnits.fahrenheitToWire(203),
+            t2 = p2?.targetWire ?: TemperatureUnits.fahrenheitToWire(203),
+            t3 = p3?.targetWire ?: TemperatureUnits.fahrenheitToWire(203)
+        )
+    }
+
     suspend fun addNoteToActiveCook(tag: String, text: String, epochSec: Int? = null) {
         val active = dao.getActiveSessionOnce() ?: return
         val sec = epochSec ?: (System.currentTimeMillis() / 1000L).toInt()

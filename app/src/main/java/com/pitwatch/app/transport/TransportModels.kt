@@ -17,7 +17,7 @@ enum class ConnectionStage(val label: String) {
     DISCONNECTED("Disconnected"),
     SCANNING("Scanning"),
     CONNECTING("Connecting"),
-    AUTHENTICATING("Authenticating"),
+    AUTHENTICATING("Pairing..."),
     CONNECTED("Live")
 }
 
@@ -41,7 +41,7 @@ data class ControllerSnapshot(
     val activeTransport: TransportKind = TransportKind.NONE,
     val connectionStage: ConnectionStage = ConnectionStage.DISCONNECTED,
     val controllerId: Int = 0,
-    val controllerName: String = "My Smoker",
+    val controllerName: String = "My EGG Genius",
     val uid: String = "",
     val hwId: Int = 0,
     val firmwareApp: String = "",
@@ -76,7 +76,7 @@ data class ControllerSnapshot(
     val wifiConnected: Boolean = false,
     val wifiRssi: Int? = null,
     val wifiScanResults: List<WifiNetworkCandidate> = emptyList(),
-    val statusNote: String = "Idle"
+    val statusNote: String = "Not connected"
 ) {
     fun meatWire(index: Int): Int = when (index) {
         1 -> meat1Wire

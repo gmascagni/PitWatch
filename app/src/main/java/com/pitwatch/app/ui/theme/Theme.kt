@@ -56,10 +56,10 @@ data class PitPalette(
 )
 
 val DarkPitPalette = PitPalette(
-    background = Color(0xFF0E1014),
-    surface = Color(0xFF171C26),
-    surfaceElevated = Color(0xFF1F2633),
-    surfaceBorder = Color(0xFF2E3748),
+    background = Color(0xFF100E0D),
+    surface = Color(0xFF191614),
+    surfaceElevated = Color(0xFF231F1C),
+    surfaceBorder = Color(0xFF38302B),
     ember = Color(0xFFFF6B2C),
     amber = Color(0xFFFFB020),
     pitOk = Color(0xFF22C55E),
@@ -69,20 +69,20 @@ val DarkPitPalette = PitPalette(
     probe1 = Color(0xFF22D3EE),
     probe2 = Color(0xFF34D399),
     probe3 = Color(0xFFC084FC),
-    fanBlue = Color(0xFF818CF8),
-    textPrimary = Color(0xFFF3F5F8),
-    textSecondary = Color(0xFF9BA5B7),
-    chartBackground = Color(0xFF0B0D12),
-    chartGrid = Color(0xFF2E3748),
-    chartGhost = Color.White,
+    fanBlue = Color(0xFF67B7E1),
+    textPrimary = Color(0xFFF7F4F0),
+    textSecondary = Color(0xFFB3AAA2),
+    chartBackground = Color(0xFF0D0B0A),
+    chartGrid = Color(0xFF332C28),
+    chartGhost = Color(0xFFE7E2DC),
     isDark = true
 )
 
 val DaylightPitPalette = PitPalette(
-    background = Color(0xFFF3F5F8),
+    background = Color(0xFFF6F2EC),
     surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFE7ECF3),
-    surfaceBorder = Color(0xFFC6D0DE),
+    surfaceElevated = Color(0xFFEDE6DC),
+    surfaceBorder = Color(0xFFD0C5B7),
     ember = Color(0xFFD9480F),
     amber = Color(0xFFB45309),
     pitOk = Color(0xFF15803D),
@@ -92,12 +92,12 @@ val DaylightPitPalette = PitPalette(
     probe1 = Color(0xFF0284C7),
     probe2 = Color(0xFF059669),
     probe3 = Color(0xFF7E22CE),
-    fanBlue = Color(0xFF4338CA),
-    textPrimary = Color(0xFF0F172A),
-    textSecondary = Color(0xFF475569),
-    chartBackground = Color(0xFFF8FAFC),
-    chartGrid = Color(0xFFCBD5E1),
-    chartGhost = Color(0xFF334155),
+    fanBlue = Color(0xFF0369A1),
+    textPrimary = Color(0xFF171311),
+    textSecondary = Color(0xFF574E47),
+    chartBackground = Color(0xFFFAF7F2),
+    chartGrid = Color(0xFFD6CEC2),
+    chartGhost = Color(0xFF3D3632),
     isDark = false
 )
 
@@ -128,6 +128,9 @@ object PitColors {
     val ChartBackground: Color @Composable @ReadOnlyComposable get() = current.chartBackground
     val ChartGrid: Color @Composable @ReadOnlyComposable get() = current.chartGrid
     val ChartGhost: Color @Composable @ReadOnlyComposable get() = current.chartGhost
+    val AmberHighlightBg: Color
+        @Composable @ReadOnlyComposable get() =
+            if (current.isDark) Color(0xFF231C12) else Color(0xFFFFF4E5)
 }
 
 private val PitWatchDarkScheme = darkColorScheme(
@@ -137,7 +140,7 @@ private val PitWatchDarkScheme = darkColorScheme(
     onPrimaryContainer = Color(0xFFFFDCCB),
     secondary = DarkPitPalette.amber,
     onSecondary = Color(0xFF211400),
-    secondaryContainer = Color(0xFF252D3D),
+    secondaryContainer = Color(0xFF2B2420),
     onSecondaryContainer = DarkPitPalette.textPrimary,
     tertiary = DarkPitPalette.probe1,
     background = DarkPitPalette.background,
@@ -146,11 +149,11 @@ private val PitWatchDarkScheme = darkColorScheme(
     onSurface = DarkPitPalette.textPrimary,
     surfaceVariant = DarkPitPalette.surfaceElevated,
     onSurfaceVariant = DarkPitPalette.textSecondary,
-    surfaceContainerLowest = Color(0xFF0A0C10),
-    surfaceContainerLow = Color(0xFF12161E),
+    surfaceContainerLowest = Color(0xFF0A0908),
+    surfaceContainerLow = Color(0xFF141210),
     surfaceContainer = DarkPitPalette.surface,
     surfaceContainerHigh = DarkPitPalette.surfaceElevated,
-    surfaceContainerHighest = Color(0xFF262E3D),
+    surfaceContainerHighest = Color(0xFF2E2824),
     outline = DarkPitPalette.surfaceBorder,
     outlineVariant = DarkPitPalette.surfaceBorder.copy(alpha = 0.55f),
     error = DarkPitPalette.criticalRed,
@@ -164,7 +167,7 @@ private val PitWatchDaylightScheme = lightColorScheme(
     onPrimaryContainer = Color(0xFF431407),
     secondary = DaylightPitPalette.amber,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE2E8F0),
+    secondaryContainer = Color(0xFFE7DFD4),
     onSecondaryContainer = DaylightPitPalette.textPrimary,
     tertiary = DaylightPitPalette.probe1,
     background = DaylightPitPalette.background,
@@ -174,10 +177,10 @@ private val PitWatchDaylightScheme = lightColorScheme(
     surfaceVariant = DaylightPitPalette.surfaceElevated,
     onSurfaceVariant = DaylightPitPalette.textSecondary,
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF8FAFC),
+    surfaceContainerLow = Color(0xFFFAF7F2),
     surfaceContainer = DaylightPitPalette.surface,
     surfaceContainerHigh = DaylightPitPalette.surfaceElevated,
-    surfaceContainerHighest = Color(0xFFDCE3EE),
+    surfaceContainerHighest = Color(0xFFE4DDD2),
     outline = DaylightPitPalette.surfaceBorder,
     outlineVariant = DaylightPitPalette.surfaceBorder.copy(alpha = 0.7f),
     error = DaylightPitPalette.criticalRed,

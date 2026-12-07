@@ -1,11 +1,11 @@
 :root {
   color-scheme: dark light;
 
-  /* Night Smoke (DarkPitPalette) defaults */
-  --bg: #0e1014;
-  --surface: #171c26;
-  --surface-elevated: #1f2633;
-  --border: #2e3748;
+  /* Night Smoke (Warm Cast-Iron Charcoal) defaults */
+  --bg: #100e0d;
+  --surface: #191614;
+  --surface-elevated: #231f1c;
+  --border: #38302b;
   --ember: #ff6b2c;
   --ember-hover: #ff7f49;
   --amber: #ffb020;
@@ -14,13 +14,13 @@
   --critical: #ff4d4d;
   --probe1: #22d3ee;
   --probe2: #34d399;
-  --fan-blue: #818cf8;
-  --text: #f3f5f8;
-  --text-muted: #9ba5b7;
-  --hero-scrim: rgba(14, 16, 20, 0.86);
+  --fan-blue: #67b7e1;
+  --text: #f7f4f0;
+  --text-muted: #b3aaa2;
+  --hero-scrim: rgba(16, 14, 13, 0.86);
   --shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
-  --scroll-thumb: #3b465b;
-  --scroll-track: #11141b;
+  --scroll-thumb: #4b4039;
+  --scroll-track: #141110;
   --table-stripe: rgba(255, 255, 255, 0.025);
   --table-win: rgba(34, 197, 94, 0.14);
 
@@ -36,10 +36,10 @@
 /* Fallback for browsers without light-dark() when following OS preference */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg: #f3f5f8;
+    --bg: #f6f2ec;
     --surface: #ffffff;
-    --surface-elevated: #e7ecf3;
-    --border: #c6d0de;
+    --surface-elevated: #ede6dc;
+    --border: #d0c5b7;
     --ember: #d9480f;
     --ember-hover: #c43f0b;
     --amber: #b45309;
@@ -48,14 +48,14 @@
     --critical: #dc2626;
     --probe1: #0284c7;
     --probe2: #059669;
-    --fan-blue: #4338ca;
-    --text: #0f172a;
-    --text-muted: #475569;
-    --hero-scrim: rgba(243, 245, 248, 0.90);
-    --shadow: 0 18px 46px rgba(15, 23, 42, 0.12);
-    --scroll-thumb: #94a3b8;
-    --scroll-track: #e2e8f0;
-    --table-stripe: rgba(15, 23, 42, 0.03);
+    --fan-blue: #0369a1;
+    --text: #171311;
+    --text-muted: #574e47;
+    --hero-scrim: rgba(246, 242, 236, 0.90);
+    --shadow: 0 18px 46px rgba(23, 19, 17, 0.12);
+    --scroll-thumb: #a6998a;
+    --scroll-track: #ebe4d9;
+    --table-stripe: rgba(23, 19, 17, 0.03);
     --table-win: rgba(21, 128, 61, 0.10);
   }
 }
@@ -63,10 +63,10 @@
 /* Modern light-dark() tokens paired with color-scheme */
 @supports (color: light-dark(white, black)) {
   :root {
-    --bg: light-dark(#f3f5f8, #0e1014);
-    --surface: light-dark(#ffffff, #171c26);
-    --surface-elevated: light-dark(#e7ecf3, #1f2633);
-    --border: light-dark(#c6d0de, #2e3748);
+    --bg: light-dark(#f6f2ec, #100e0d);
+    --surface: light-dark(#ffffff, #191614);
+    --surface-elevated: light-dark(#ede6dc, #231f1c);
+    --border: light-dark(#d0c5b7, #38302b);
     --ember: light-dark(#d9480f, #ff6b2c);
     --ember-hover: light-dark(#c43f0b, #ff7f49);
     --amber: light-dark(#b45309, #ffb020);
@@ -75,14 +75,14 @@
     --critical: light-dark(#dc2626, #ff4d4d);
     --probe1: light-dark(#0284c7, #22d3ee);
     --probe2: light-dark(#059669, #34d399);
-    --fan-blue: light-dark(#4338ca, #818cf8);
-    --text: light-dark(#0f172a, #f3f5f8);
-    --text-muted: light-dark(#475569, #9ba5b7);
-    --hero-scrim: light-dark(rgba(243, 245, 248, 0.90), rgba(14, 16, 20, 0.86));
-    --shadow: light-dark(0 18px 46px rgba(15, 23, 42, 0.12), 0 22px 60px rgba(0, 0, 0, 0.55));
-    --scroll-thumb: light-dark(#94a3b8, #3b465b);
-    --scroll-track: light-dark(#e2e8f0, #11141b);
-    --table-stripe: light-dark(rgba(15, 23, 42, 0.03), rgba(255, 255, 255, 0.025));
+    --fan-blue: light-dark(#0369a1, #67b7e1);
+    --text: light-dark(#171311, #f7f4f0);
+    --text-muted: light-dark(#574e47, #b3aaa2);
+    --hero-scrim: light-dark(rgba(246, 242, 236, 0.90), rgba(16, 14, 13, 0.86));
+    --shadow: light-dark(0 18px 46px rgba(23, 19, 17, 0.12), 0 22px 60px rgba(0, 0, 0, 0.55));
+    --scroll-thumb: light-dark(#a6998a, #4b4039);
+    --scroll-track: light-dark(#ebe4d9, #141110);
+    --table-stripe: light-dark(rgba(23, 19, 17, 0.03), rgba(255, 255, 255, 0.025));
     --table-win: light-dark(rgba(21, 128, 61, 0.10), rgba(34, 197, 94, 0.14));
   }
 }
@@ -285,7 +285,7 @@ button {
   content: "";
   position: absolute;
   inset: 0;
-  background-image: url("assets/hero-kamado-twilight.webp");
+  background-image: url("assets/hero-egg-twilight.webp");
   background-size: cover;
   background-position: left center;
   opacity: 0.36;

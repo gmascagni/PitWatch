@@ -3,6 +3,7 @@ package com.pitwatch.app
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -34,10 +35,11 @@ class MainActivity : ComponentActivity() {
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
+    ) { _ ->
         val shouldScan = pendingScanAfterPermission
         pendingScanAfterPermission = false
-        if (shouldScan && grants.values.any { it }) {
+        if (shouldScan) {
+            // Wi-Fi mDNS discovery still runs even if nearby Bluetooth permission was declined
             viewModel.scanForControllers()
         }
     }
@@ -54,7 +56,7 @@ class MainActivity : ComponentActivity() {
             }
             val title = picked?.let { uri ->
                 runCatching { RingtoneManager.getRingtone(this, uri)?.getTitle(this) }.getOrNull()
-            } ?: "System Default Alarm"
+            } ?: "Default Alarm"
 
             viewModel.updateAlarmSettings {
                 it.copy(alarmSoundUri = picked?.toString(), alarmSoundTitle = title)
@@ -96,11 +98,12 @@ class MainActivity : ComponentActivity() {
                     windowSizeClass = windowSizeClass,
                     onRequestBlePermissionsOnly = ::requestBlePermissionsOnly,
                     onRequestBlePermissionsAndScan = ::requestBlePermissionsAndScan,
+                    onRequestNotifications = ::requestNotificationPermission,
                     onRequestBatteryUnrestricted = ::requestIgnoreBatteryOptimizations,
                     onOpenExactAlarmSettings = ::openExactAlarmSettings,
                     onOpenFullScreenIntentSettings = ::openFullScreenIntentSettings,
                     onPickRingtone = ::openRingtonePicker,
-                    onShareCsv = ::shareCsvUri
+                    onShareFile = ::shareFileUri
                 )
             }
         }
@@ -128,7 +131,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestBlePermissionsAndScan() {
-        val perms = requiredBlePermissions()
+        val perms = mutableListOf(*requiredBlePermissions())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            perms += Manifest.permission.POST_NOTIFICATIONS
+        }
         val missing = perms.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
@@ -137,6 +143,23 @@ class MainActivity : ComponentActivity() {
             permissionLauncher.launch(missing.toTypedArray())
         } else {
             viewModel.scanForControllers()
+        }
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingScanAfterPermission = false
+            permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+        } else {
+            runCatching {
+                startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    }
+                )
+            }
         }
     }
 
@@ -179,19 +202,23 @@ class MainActivity : ComponentActivity() {
         val currentUri = viewModel.uiState.value.alarmSettings.alarmSoundUri?.let(Uri::parse)
         val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
             putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Select PitWatch Alarm Tone")
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Choose Alarm Sound")
             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
             putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, currentUri)
         }
-        ringtoneLauncher.launch(intent)
+        runCatching { ringtoneLauncher.launch(intent) }
     }
 
-    private fun shareCsvUri(uri: Uri) {
+    private fun shareFileUri(uri: Uri, mimeType: String) {
+        val label = if (mimeType.startsWith("image/")) "Share Cook Summary Card" else "Export Cook Spreadsheet"
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/csv"
+            type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(label, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(shareIntent, "Export Cook Telemetry CSV"))
+        runCatching {
+            startActivity(Intent.createChooser(shareIntent, label).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }
     }
 }

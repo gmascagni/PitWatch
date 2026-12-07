@@ -76,7 +76,9 @@ class AlarmEngine(
         snapshot: ControllerSnapshot,
         settings: AlarmSettings,
         scale: TempScale = snapshot.scale,
-        hasActiveCook: Boolean = false
+        hasActiveCook: Boolean = false,
+        isRamping: Boolean = false,
+        effectivePitTargetWire: Int? = null
     ) {
         synchronized(lock) {
             val now = nowMsProvider()
@@ -128,20 +130,32 @@ class AlarmEngine(
                 clearAcked("lid_open_extended")
             }
 
-            // 2. Pit High / Low excursion checks
+            // 2. Pit High / Low excursion checks (adapting low limit when Auto Slow-Down is cooling toward Keep Warm)
             val pit = snapshot.pitWire
-            if (settings.pitAlarmEnabled && TemperatureUnits.isValidReading(pit) && !suppressPit) {
-                if (pit < settings.pitLowWire) {
+            val effectivePitLowWire = if (isRamping && effectivePitTargetWire != null) {
+                minOf(
+                    settings.pitLowWire,
+                    effectivePitTargetWire - TemperatureUnits.deltaFahrenheitToWire(20)
+                )
+            } else {
+                settings.pitLowWire
+            }
+
+            if (!settings.pitAlarmEnabled) {
+                clearAcked("pit_low")
+                clearAcked("pit_high")
+            } else if (TemperatureUnits.isValidReading(pit) && !suppressPit) {
+                if (pit < effectivePitLowWire) {
                     candidates += makeCandidate(
                         key = "pit_low",
                         category = AlarmCategory.PIT_LOW,
                         severity = AlarmSeverity.CRITICAL,
                         title = "Pit Temp Too Low",
                         message = "Pit dropped to ${TemperatureUnits.formatWireTemp(pit, scale, true)} " +
-                            "(min ${TemperatureUnits.formatWireTemp(settings.pitLowWire, scale, true)}).",
+                            "(min ${TemperatureUnits.formatWireTemp(effectivePitLowWire, scale, true)}).",
                         now = now
                     )
-                } else if (pit > settings.pitLowWire + hysteresisWire) {
+                } else if (pit > effectivePitLowWire + hysteresisWire) {
                     clearAcked("pit_low")
                 }
 
@@ -158,9 +172,6 @@ class AlarmEngine(
                 } else if (pit < settings.pitHighWire - hysteresisWire) {
                     clearAcked("pit_high")
                 }
-            } else {
-                clearAcked("pit_low")
-                clearAcked("pit_high")
             }
 
             // 3. Meat Probe Approach & Completion Alarms (Probes 1..3)
@@ -210,9 +221,10 @@ class AlarmEngine(
                 }
             }
 
-            // 4. Connection-Loss Watchdog (> N seconds without telemetry while cook monitoring active)
+            // 4. Connection-Loss Watchdog (> N seconds without updates after connected / receiving live data)
             val shouldCheckWatchdog = settings.watchdogEnabled &&
-                (everReceivedTelemetryInSession || hasActiveCook || snapshot.connectionStage == ConnectionStage.CONNECTED)
+                (everReceivedTelemetryInSession || snapshot.connectionStage == ConnectionStage.CONNECTED ||
+                    (hasActiveCook && lastPacketTs > 0L))
             val lastPacketAgeSec = if (lastPacketTs > 0L) {
                 ((now - lastPacketTs) / 1000L).toInt().coerceAtLeast(0)
             } else if (monitoringArmedAtMs > 0L) {
@@ -222,12 +234,15 @@ class AlarmEngine(
             }
 
             if (shouldCheckWatchdog && lastPacketAgeSec > settings.watchdogTimeoutSec) {
+                val mins = lastPacketAgeSec / 60
+                val secs = lastPacketAgeSec % 60
+                val ageText = if (mins > 0 && secs == 0) "${mins}m" else if (mins > 0) "${mins}m ${secs}s" else "${secs}s"
                 candidates += makeCandidate(
                     key = "watchdog_disconnect",
                     category = AlarmCategory.CONNECTION_LOST,
                     severity = AlarmSeverity.CRITICAL,
-                    title = "Smoker Signal Lost",
-                    message = "No update received from your smoker for ${lastPacketAgeSec}s.",
+                    title = "EGG Genius Signal Lost",
+                    message = "No update received from your EGG Genius for $ageText.",
                     now = now
                 )
             } else {
@@ -368,8 +383,10 @@ class AlarmEngine(
         snapshot: ControllerSnapshot,
         settings: AlarmSettings,
         scale: TempScale = snapshot.scale,
-        hasActiveCook: Boolean = false
+        hasActiveCook: Boolean = false,
+        isRamping: Boolean = false,
+        effectivePitTargetWire: Int? = null
     ) {
-        evaluate(snapshot, settings, scale, hasActiveCook)
+        evaluate(snapshot, settings, scale, hasActiveCook, isRamping, effectivePitTargetWire)
     }
 }
