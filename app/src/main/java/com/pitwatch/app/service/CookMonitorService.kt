@@ -231,15 +231,30 @@ class CookMonitorService : LifecycleService() {
                 scheduleNextDozeWatchdog()
             }
             ACTION_STOP_SERVICE -> {
-                app.alarmAudioPlayer.stop()
-                cancelDozeWatchdog()
-                releaseWakeLock()
-                app._isDozeProtectionActive.value = false
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                shutdownServiceAndDisconnect()
+                return START_NOT_STICKY
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        shutdownServiceAndDisconnect()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    private fun shutdownServiceAndDisconnect() {
+        app.transportManager.disconnectAll()
+        app.alarmEngine.disarmSession()
+        app.alarmAudioPlayer.stop()
+        notificationManager.cancel(NOTIFICATION_ID_ALARM)
+        notificationManager.cancel(NOTIFICATION_ID_LIVE)
+        lastAlertSignatureDispatched = null
+        cancelDozeWatchdog()
+        releaseWakeLock()
+        app._isDozeProtectionActive.value = false
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
@@ -483,6 +498,12 @@ class CookMonitorService : LifecycleService() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val stopPending = PendingIntent.getService(
+            this,
+            2,
+            Intent(this, CookMonitorService::class.java).setAction(ACTION_STOP_SERVICE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val pitStr = TemperatureUnits.formatWireTemp(snap.pitWire, snap.scale, true)
         val setStr = TemperatureUnits.formatWireTemp(snap.setTempWire, snap.scale, true)
         val m1Str = TemperatureUnits.formatWireTemp(snap.meat1Wire, snap.scale, true)
@@ -494,6 +515,7 @@ class CookMonitorService : LifecycleService() {
             .setContentTitle("Pit $pitStr (Target $setStr) • Fan $fanStr")
             .setContentText("$p1Label: $m1Str • ${snap.activeTransport.label} • ${if (snap.lidOpen) "Lid Open" else snap.connectionStage.label}")
             .setContentIntent(launchIntent)
+            .addAction(0, "Stop & Exit", stopPending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)

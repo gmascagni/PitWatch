@@ -121,7 +121,6 @@ class PitWatchApplication : Application() {
     }
 
     fun stopMonitorService() {
-        if (!_isDozeProtectionActive.value) return
         _isDozeProtectionActive.value = false
         runCatching {
             stopService(Intent(this, CookMonitorService::class.java))

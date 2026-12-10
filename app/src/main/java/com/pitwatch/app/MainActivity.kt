@@ -109,6 +109,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        if (isFinishing && !isChangingConfigurations) {
+            val app = application as PitWatchApplication
+            if (!app.isDozeProtectionActive.value) {
+                app.transportManager.stopDiscovery()
+                app.transportManager.disconnectAll()
+            }
+        }
+        super.onDestroy()
+    }
+
     private fun requiredBlePermissions(): Array<String> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
